@@ -137,6 +137,13 @@ struct TPSCPP_API FWeaponData : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ADS")
 	FFirstPersonWeaponPoses FirstPersonPoses;
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Rifle Aim")
+	bool bUseRifleAimRig = false;
+
+	/** Sight tip in weapon mesh space, used as the pivot for first-person aim. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Rifle Aim", meta=(EditCondition="bUseRifleAimRig", Units="cm"))
+	FVector SightTipLocation = FVector::ZeroVector;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ADS")
 	FVector FPSWeaponRelativeLocation = FVector(30.f, 0.f, -20.f);
 

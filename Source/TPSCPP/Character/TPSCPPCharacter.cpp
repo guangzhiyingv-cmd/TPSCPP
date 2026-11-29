@@ -236,6 +236,7 @@ void ATPSCPPCharacter::Tick(float DeltaTime)
 
 	PollInit();
 	UpdateRecoilReturn(DeltaTime);
+	UpdateRifleAim();
 }
 
 void ATPSCPPCharacter::PostInitializeComponents()
@@ -1386,6 +1387,7 @@ void ATPSCPPCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 
 	// The owner drives its aim transition locally. An older shoulder update must not rewind a tap into ADS.
 	DOREPLIFETIME_CONDITION(ATPSCPPCharacter, AimState, COND_SkipOwner);
+	DOREPLIFETIME_CONDITION(ATPSCPPCharacter, RifleVisualTarget, COND_SkipOwner);
 	DOREPLIFETIME_CONDITION(ATPSCPPCharacter, bMovementFacing, COND_SimulatedOnly);
 	DOREPLIFETIME_CONDITION(ATPSCPPCharacter, bIsEquipped, COND_None);
 	DOREPLIFETIME_CONDITION(ATPSCPPCharacter, ReserveAmmo, COND_OwnerOnly);

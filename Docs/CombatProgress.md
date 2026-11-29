@@ -6,6 +6,10 @@
 
 - [x] **肩射切入 ADS 时保持瞄点。** GameLevel 双人监听 PIE 已用突击步枪复测 3 m 和 15 m 花坛墙角。固定鼠标时两端开镜全程偏差低于 0.03 px（960 × 542 玩家视口），眼位最大单帧位移由 134.50 cm 降至 12.28 cm。[实现与双端实测](Combat/Character.md#肩射切入-ads-时保持瞄点) · [客户端半速录像](Combat/ShoulderToADS.mp4)
 
+Iris 的步枪已对跨越遮挡边缘产生的枪口角度变化做了平滑。GameLevel 在 2.80 m 花坛与 15.95 m 远墙之间往返四次，第一人称单帧峰值从 2.04° 降至 0.41°，7–8 帧对准。对端世界枪从 1.29–1.33° 降至 0.34–0.35°。跨边首帧的两次开火均按实时瞄点起射。[逐帧数据、参数与弹着](Combat/IrisFirstPerson.md#跨越遮挡边缘时的枪口过渡)
+
+Iris 的突击步枪已在第一、第三人称共用右臂 Control Rig。GameLevel 双端实测，举枪、持稳和首发时，本地枪口跟随当前准星，左腕与护木握点误差低于 0.001 cm。客户端首发时，监听主机看到的枪口在下一采样帧收到新瞄点。[接线、实测与近距照门对照](Combat/IrisFirstPerson.md#右手-control-rig-对准枪口)
+
 Iris 的突击步枪已接入第一人称举枪、持稳、开火与退镜。GameLevel 双人监听 PIE 的主机和拥有者客户端均完成抬枪中开火、提前退出和 ADS 换弹，对端显示完整世界角色。稳定机械瞄具准星尖偏差低于 0.01 px，抽样左腕到护木握点低于 0.001 cm。狙击镜在两端正常进出。[参数与验收](Combat/IrisFirstPerson.md) · [客户端原速实录](Combat/IrisFirstPersonRifle.mp4)
 
 空手冲刺的左右 90°、180° 起步已接入 Iris。GameLevel 双端先按住 Shift 再按 A/D/S，五组方向均选中预期片段，最高 600 cm/s。首脚至抬离的水平偏移为 0.72–2.62 cm，第二步按各自步相接前跑。[冲刺起步的参数、逐帧结果与玩家镜头](Combat/LocomotionTransitions.md#空手冲刺的转身起步)

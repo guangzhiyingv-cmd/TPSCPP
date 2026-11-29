@@ -24,7 +24,9 @@ public class TPSCPP : ModuleRules
 			"Niagara",
 			"GameplayAbilities",
 			"GameplayTags",
-			"GameplayTasks"
+			"GameplayTasks",
+			"ControlRig",
+			"RigVM"
 		});
 
 		PrivateDependencyModuleNames.Add("AnimationCore");

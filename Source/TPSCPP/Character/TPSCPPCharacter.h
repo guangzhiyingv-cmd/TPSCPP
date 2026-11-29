@@ -11,6 +11,7 @@
 #include "AbilitySystemInterface.h"
 #include "AbilitySystem/TPSCPPGameplayCueTypes.h"
 #include "GameplayTagContainer.h"
+#include "Animation/RifleAimPose.h"
 #include "TPSCPPCharacter.generated.h"
 
 class USpringArmComponent;
@@ -98,6 +99,37 @@ class ATPSCPPCharacter : public ACharacter, public IAbilitySystemInterface
 	void BeginADSViewBlend();
 	void EndADSViewBlend();
 	virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
+
+	mutable FRWLock RiflePoseLock;
+	FRifleAimPose WorldRiflePose;
+	FRifleAimPose LocalRiflePose;
+	UPROPERTY(Replicated)
+	FRifleVisualTarget RifleVisualTarget;
+	double LastAimSendTime = -1.;
+	// Only a discontinuity in sight depth starts a blend. Rotation always uses the live ray.
+	UPROPERTY(EditDefaultsOnly, Category="Rifle Aim|Depth", meta=(ClampMin="1.01"))
+	float RifleDepthJumpRatio = 1.5f;
+	UPROPERTY(EditDefaultsOnly, Category="Rifle Aim|Depth", meta=(ClampMin="0", Units="s"))
+	float RifleDepthBlendDuration = 0.13f;
+
+	struct FRifleDepthBlend
+	{
+		TWeakObjectPtr<AWeapon> Weapon;
+		FVector LastSurface;
+		FVector LastVisualPoint;
+		double StartInverseDepth = 0.;
+		double StartTime = 0.;
+		double LastTime = 0.;
+	};
+	TOptional<FRifleDepthBlend> RifleDepthBlend;
+	FVector GetVisualRiflePoint(AWeapon* Gun, const FVector& Eye, const FVector& Surface);
+	void UpdateRifleAim();
+	void UpdateLocalRifleAim(const FMinimalViewInfo& View);
+	TWeakObjectPtr<USkeletalMeshComponent> LateRifleMesh;
+	ETickingGroup PreviousRifleMeshTickGroup = TG_PrePhysics;
+	void ApplyADSViewBlend(FMinimalViewInfo& OutResult);
+	UFUNCTION(Server, Unreliable)
+	void ServerUpdateRifleTarget(const FRifleVisualTarget& Sample);
 
 	bool bLoweringFirstPerson = false;
 	bool bUseLowerClip = false;
@@ -352,6 +384,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Combat")
 	USkeletalMeshComponent* GetViewModelWeapon() const { return ViewModelWeapon; }
 
+	bool ReadRifleAimPose(const USceneComponent* EvaluatedMesh, FRifleAimPose& OutPose) const;
 	bool IsShowingFirstPersonWeapon() const;
 	void OnEquippedWeaponChanged();
 

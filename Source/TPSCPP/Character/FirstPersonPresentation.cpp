@@ -6,6 +6,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Weapon/Weapon.h"
 #include "TPSCPP.h"
+#include "Misc/ScopeRWLock.h"
 
 namespace
 {
@@ -21,6 +22,8 @@ USkeletalMeshComponent* CreateLocalMesh(ATPSCPPCharacter& Character, FName Name,
     Mesh->SetDisablePostProcessBlueprint(true);
     Mesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
     Mesh->bEnableUpdateRateOptimizations = false;
+    // Sample the hand rig after the player camera has published this frame's aim.
+    Mesh->SetTickGroup(TG_PostUpdateWork);
     Mesh->SetForcedLOD(1);
     Mesh->RegisterComponent();
     Mesh->AddTickPrerequisiteComponent(&Parent);
@@ -140,6 +143,10 @@ void ATPSCPPCharacter::ReleaseFirstPersonWeapon()
     FirstPersonBody->SetVisibility(false);
     FirstPersonBody->SetComponentTickEnabled(false);
     FirstPersonSource->SetComponentTickEnabled(false);
+    {
+        FWriteScopeLock Lock(RiflePoseLock);
+        LocalRiflePose = {};
+    }
     FirstPersonWeapon = nullptr;
     bUseLowerClip = false;
 }

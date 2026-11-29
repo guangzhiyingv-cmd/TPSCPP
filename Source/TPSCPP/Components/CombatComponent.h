@@ -95,8 +95,9 @@ private:
 	/** Plays (or stops) the fire presentation locally: weapon animation, fire reaction and ADS recoil. */
 	void PlayFireCosmetics(bool bPressed, const FVector_NetQuantize& InHitTarget);
 
+	FVector GetFiringSurface(const FVector& Origin, const FVector& Direction) const;
 	bool TraceAimSurface(const FVector& Start, const FVector& End, FHitResult& Hit) const;
-	bool TraceUnderCrosshairs(FHitResult& TraceHitResult, bool bApplyAimSpread = true);
+	bool TraceUnderCrosshairs(FVector& SurfacePoint, FVector& Direction, bool bApplyAimSpread) const;
 
 	/** Current airborne spread bonus, interpolated each frame. */
 	float AirborneSpread = 0.f;

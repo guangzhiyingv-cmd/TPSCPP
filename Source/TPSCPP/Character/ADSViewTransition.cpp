@@ -44,6 +44,12 @@ void ATPSCPPCharacter::EndADSViewBlend()
 void ATPSCPPCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 {
 	Super::CalcCamera(DeltaTime, OutResult);
+	ApplyADSViewBlend(OutResult);
+	if (IsLocallyControlled()) UpdateLocalRifleAim(OutResult);
+}
+
+void ATPSCPPCharacter::ApplyADSViewBlend(FMinimalViewInfo& OutResult)
+{
 	if (!ADSViewBlend.IsSet())
 	{
 		return;

@@ -211,11 +211,13 @@ void UCombatComponent::Fire()
 {
 	if (!EquippedWeapon || GetPredictedAmmo() <= 0) return;
 
-	FHitResult TraceHitResult;
-	if (!TraceUnderCrosshairs(TraceHitResult, EquippedWeapon->ShouldApplyAimSpread()))
+	FVector SurfacePoint, Direction;
+	if (!TraceUnderCrosshairs(SurfacePoint, Direction, EquippedWeapon->ShouldApplyAimSpread()))
 	{
+		UE_LOG(LogTPSCPP, Warning, TEXT("Cannot project shot for %s: local player view unavailable."), *GetNameSafe(Character));
 		return;
 	}
+	HitTarget = SurfacePoint + Direction * 15.;
 	if (Character)
 	{
 		Character->ApplyWeaponRecoil(
@@ -331,9 +333,20 @@ bool UCombatComponent::TraceAimSurface(const FVector& Start, const FVector& End,
 {
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(WeaponAim), false, Character);
 	Params.AddIgnoredActor(EquippedWeapon);
+	// An outgoing projectile may cross the sight ray on its first frame.
+	auto TraceChannel = [&](ECollisionChannel Channel, FHitResult& Result)
+	{
+		while (GetWorld()->LineTraceSingleByChannel(Result, Start, End, Channel, Params))
+		{
+			AActor* Actor = Result.GetActor();
+			if (!Actor || !Actor->IsOwnedBy(Character)) return true;
+			Params.AddIgnoredActor(Actor);
+		}
+		return false;
+	};
 	FHitResult BodyHit;
-	const bool bSurface = GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params);
-	const bool bBody = GetWorld()->LineTraceSingleByChannel(BodyHit, Start, End, ECC_SkeletalMesh, Params);
+	const bool bSurface = TraceChannel(ECC_Visibility, Hit);
+	const bool bBody = TraceChannel(ECC_SkeletalMesh, BodyHit);
 	if (bBody && (!bSurface || BodyHit.Time < Hit.Time))
 	{
 		Hit = BodyHit;
@@ -341,7 +354,7 @@ bool UCombatComponent::TraceAimSurface(const FVector& Start, const FVector& End,
 	return bSurface || bBody;
 }
 
-bool UCombatComponent::TraceUnderCrosshairs(FHitResult& TraceHitResult, bool bApplyAimSpread)
+bool UCombatComponent::TraceUnderCrosshairs(FVector& SurfacePoint, FVector& Direction, bool bApplyAimSpread) const
 {
 	const APlayerController* PC = Cast<APlayerController>(Character->GetController());
 	const ULocalPlayer* Player = PC ? PC->GetLocalPlayer() : nullptr;
@@ -349,7 +362,6 @@ bool UCombatComponent::TraceUnderCrosshairs(FHitResult& TraceHitResult, bool bAp
 	if (!Player || !Player->ViewportClient || !Player->ViewportClient->Viewport ||
 		!Player->GetProjectionData(Player->ViewportClient->Viewport, Projection))
 	{
-		UE_LOG(LogTPSCPP, Warning, TEXT("Cannot project shot for %s: local player view unavailable."), *GetNameSafe(Character));
 		return false;
 	}
 
@@ -363,17 +375,19 @@ bool UCombatComponent::TraceUnderCrosshairs(FHitResult& TraceHitResult, bool bAp
 			*UEnum::GetValueAsString(Character->GetAimState()), Spread);
 	}
 
-	FVector Origin, Direction;
+	FVector Origin;
 	FSceneView::DeprojectScreenToWorld(Pixel, Rect, Projection.ComputeViewProjectionMatrix().InverseFast(), Origin, Direction);
+	SurfacePoint = GetFiringSurface(Origin, Direction);
+	return true;
+}
+
+FVector UCombatComponent::GetFiringSurface(const FVector& Origin, const FVector& Direction) const
+{
 	const double NearDistance = FVector::Dist(Origin, Character->GetActorLocation()) + 50.;
 	const FVector Start = Origin + Direction * NearDistance;
 	const FVector End = Origin + Direction * TRACE_LENGTH;
-	if (!TraceAimSurface(Start, End, TraceHitResult))
-	{
-		TraceHitResult.ImpactPoint = End;
-	}
-	HitTarget = TraceHitResult.ImpactPoint + Direction * 15.;
-	return true;
+	FHitResult Hit;
+	return TraceAimSurface(Start, End, Hit) ? Hit.ImpactPoint : End;
 }
 
 //*****Player HUD*****//

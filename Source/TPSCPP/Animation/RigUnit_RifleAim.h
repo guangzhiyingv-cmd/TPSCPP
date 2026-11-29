@@ -1,0 +1,20 @@
+#pragma once
+
+#include "Units/RigUnit.h"
+#include "RigUnit_RifleAim.generated.h"
+
+USTRUCT(meta=(DisplayName="Aim Rifle With Right Arm", Category="Character|Arms"))
+struct TPSCPP_API FRigUnit_RifleAim : public FRigUnitMutable
+{
+	GENERATED_BODY()
+
+	RIGVM_METHOD()
+	virtual void Execute() override;
+
+	UPROPERTY(meta=(Input))
+	FRigElementKey UpperArm = FRigElementKey(TEXT("Right-arm"), ERigElementType::Bone);
+	UPROPERTY(meta=(Input))
+	FRigElementKey Elbow = FRigElementKey(TEXT("Right-elbow"), ERigElementType::Bone);
+	UPROPERTY(meta=(Input))
+	FRigElementKey Wrist = FRigElementKey(TEXT("Right-wrist"), ERigElementType::Bone);
+};
