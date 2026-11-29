@@ -1,5 +1,6 @@
 #include "HUD/PlayerHUD.h"
 #include "Engine/Texture2D.h"
+#include "Engine/Canvas.h"
 #include "HUD/CharacterOverlay.h"
 #include "HUD/WarmupOverlay.h"
 #include "HUD/PostMatchOverlay.h"
@@ -8,17 +9,11 @@ void APlayerHUD::DrawHUD()
 {
 	Super::DrawHUD();
 
-	if (!bShowCrosshair)
+	if (!bShowCrosshair || !Canvas)
 	{
 		return;
 	}
-
-	FVector2D ViewportSize;
-	if (GEngine && GEngine->GameViewport)
-	{
-		GEngine->GameViewport->GetViewportSize(ViewportSize);
-	}
-	FVector2D Center(ViewportSize.X * 0.5f, ViewportSize.Y * 0.5f);
+	const FVector2D Center(Canvas->ClipX * 0.5f, Canvas->ClipY * 0.5f);
 
 	DrawCrosshairTexture(HUDPackage.CrosshairCenter, Center, FVector2D::ZeroVector);
 	DrawCrosshairTexture(HUDPackage.CrosshairLeft, Center, FVector2D(-HUDPackage.CrosshairSpread, 0.f));

@@ -7,6 +7,7 @@
 class AProjectile;
 class ACasing;
 class UAnimInstance;
+class UAnimSequence;
 class UAnimationAsset;
 class UAnimMontage;
 class UCurveFloat;
@@ -14,6 +15,28 @@ class UParticleSystem;
 class USkeletalMesh;
 class USoundBase;
 class UTexture2D;
+
+USTRUCT(BlueprintType)
+struct FFirstPersonWeaponPoses
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	TObjectPtr<UAnimSequence> Raise;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	TObjectPtr<UAnimSequence> Hold;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	TObjectPtr<UAnimSequence> Lower;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	TObjectPtr<UAnimSequence> FireAdditive;
+
+	/** Weapon placement relative to the visible character's grip socket. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FTransform GripOffset;
+};
 
 USTRUCT(BlueprintType)
 struct TPSCPP_API FWeaponData : public FTableRowBase
@@ -110,6 +133,9 @@ struct TPSCPP_API FWeaponData : public FTableRowBase
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ADS")
 	float ADSTimelinePlayRate = 1.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ADS")
+	FFirstPersonWeaponPoses FirstPersonPoses;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ADS")
 	FVector FPSWeaponRelativeLocation = FVector(30.f, 0.f, -20.f);

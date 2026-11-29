@@ -4,6 +4,10 @@
 
 ## 接手续查
 
+- [x] **肩射切入 ADS 时保持瞄点。** GameLevel 双人监听 PIE 已用突击步枪复测 3 m 和 15 m 花坛墙角。固定鼠标时两端开镜全程偏差低于 0.03 px（960 × 542 玩家视口），眼位最大单帧位移由 134.50 cm 降至 12.28 cm。[实现与双端实测](Combat/Character.md#肩射切入-ads-时保持瞄点) · [客户端半速录像](Combat/ShoulderToADS.mp4)
+
+Iris 的突击步枪已接入第一人称举枪、持稳、开火与退镜。GameLevel 双人监听 PIE 的主机和拥有者客户端均完成抬枪中开火、提前退出和 ADS 换弹，对端显示完整世界角色。稳定机械瞄具准星尖偏差低于 0.01 px，抽样左腕到护木握点低于 0.001 cm。狙击镜在两端正常进出。[参数与验收](Combat/IrisFirstPerson.md) · [客户端原速实录](Combat/IrisFirstPersonRifle.mp4)
+
 空手冲刺的左右 90°、180° 起步已接入 Iris。GameLevel 双端先按住 Shift 再按 A/D/S，五组方向均选中预期片段，最高 600 cm/s。首脚至抬离的水平偏移为 0.72–2.62 cm，第二步按各自步相接前跑。[冲刺起步的参数、逐帧结果与玩家镜头](Combat/LocomotionTransitions.md#空手冲刺的转身起步)
 
 空手普通跑的左右 90° 转身起步已接入 Iris。GameLevel 的静止 A/D 均达到 300 cm/s，首只支撑脚脚尖最大偏移降到 0.8 / 1.1 cm，第 34 帧开始按左右各自的步相接前跑。正前起步、提前松键和起跳已复测。空手普通跑的 180° 起步也已接入，正后按 S 默认右转，后偏超过 3° 时按短弧选侧。GameLevel 双端已复核选片、首脚离地和第二步交接。[180° 选片、实测与动图](Combat/LocomotionTransitions.md#空手普通跑的正后方转身起步)。[参数、测量口径与玩家镜头对照](Combat/LocomotionTransitions.md#空手普通跑的左右转身起步)

@@ -19,6 +19,8 @@ class UCameraComponent;
 class UInputAction;
 class UAnimMontage;
 class UAnimInstance;
+class UFirstPersonBodyAnimInstance;
+class UFirstPersonSourceAnimInstance;
 class UMaterialInstanceDynamic;
 class USkeletalMeshComponent;
 class FBoolProperty;
@@ -62,6 +64,49 @@ class ATPSCPPCharacter : public ACharacter, public IAbilitySystemInterface
 	/** Local-only weapon view model shown on the first-person camera during ADS. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
 	USkeletalMeshComponent* ViewModelWeapon;
+
+	UPROPERTY(EditDefaultsOnly, Category="Camera|First Person")
+	TSubclassOf<UFirstPersonBodyAnimInstance> FirstPersonBodyClass;
+
+	UPROPERTY(EditDefaultsOnly, Category="Camera|First Person")
+	TArray<FName> FirstPersonHiddenBones;
+
+	UPROPERTY(EditDefaultsOnly, Category="Camera|First Person")
+	FName FirstPersonGripSocket = TEXT("hand_rSocket");
+
+	UPROPERTY(Transient)
+	TObjectPtr<USkeletalMeshComponent> FirstPersonSource;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USkeletalMeshComponent> FirstPersonBody;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AWeapon> FirstPersonWeapon;
+
+	// Local optical handoff. The eye offset decays; controller input stays live.
+	struct FADSViewBlend
+	{
+		FVector EyeRelativeLocation;
+		FVector StartOffset;
+		FVector AimPoint;
+		FRotator LastAimDirection;
+		double StartTime;
+		float Duration;
+		bool bHasAimPoint;
+	};
+	TOptional<FADSViewBlend> ADSViewBlend;
+	void BeginADSViewBlend();
+	void EndADSViewBlend();
+	virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
+
+	bool bLoweringFirstPerson = false;
+	bool bUseLowerClip = false;
+	void PrepareFirstPersonWeapon(AWeapon* Weapon);
+	void ReleaseFirstPersonWeapon();
+	void SetFirstPersonPose(float Alpha);
+	void FinishLocalADSView();
+	UFUNCTION()
+	void FinishADSWeaponTimeline();
 
 	/** Mask drawn only to CustomDepth while aiming: it marks the scope area the post process magnifies. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
@@ -306,6 +351,9 @@ public:
 	/** Returns the first-person view model weapon. */
 	UFUNCTION(BlueprintCallable, Category="Combat")
 	USkeletalMeshComponent* GetViewModelWeapon() const { return ViewModelWeapon; }
+
+	bool IsShowingFirstPersonWeapon() const;
+	void OnEquippedWeaponChanged();
 
 	/** Returns the grip in mesh space, or relative to the bone carrying the weapon for same-frame hand IK. */
 	UFUNCTION(BlueprintCallable, Category="Combat")

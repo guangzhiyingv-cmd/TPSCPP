@@ -3,6 +3,7 @@
 #include "TPSCPPCharacter.h"
 #include "Character/TPSCharacterMovementComponent.h"
 #include "Camera/CameraComponent.h"
+#include "Animation/FirstPersonSourceAnimInstance.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/LedgePresentationComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -95,6 +96,7 @@ ATPSCPPCharacter::ATPSCPPCharacter(const FObjectInitializer& ObjectInitializer)
 	ViewModelWeapon->SetupAttachment(FPS_Camera);
 	ViewModelWeapon->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	ViewModelWeapon->SetCastShadow(false);
+	ViewModelWeapon->SetOnlyOwnerSee(true);
 	ViewModelWeapon->SetVisibility(false);
 
 	// The scope mask is only drawn to CustomDepth, where the scope post process reads it.
@@ -265,6 +267,9 @@ void ATPSCPPCharacter::PostInitializeComponents()
 		ADSProgress.BindUFunction(this, FName("ADSWeaponTimelineUpdate"));
 		ADSTimeline->AddInterpFloat(ADSWeaponCurveFloat, ADSProgress);
 		ADSTimeline->SetLooping(false);
+		FOnTimelineEvent Finished;
+		Finished.BindUFunction(this, GET_FUNCTION_NAME_CHECKED(ATPSCPPCharacter, FinishADSWeaponTimeline));
+		ADSTimeline->SetTimelineFinishedFunc(Finished);
 	}
 
 	if (ADSRecoilCurve && ADSRecoilTimeline)
@@ -733,6 +738,7 @@ void ATPSCPPCharacter::SyncAimStateTags()
 	// Sprinting has the lower priority: cancel it before switching the aim state.
 	DoSprintEnd();
 
+	if (bLoweringFirstPerson) FinishLocalADSView();
 	AimState = EAimState::Shoulder;
 	Combat->AimSpreadReduction = Combat->GetEquippedWeapon()->ShoulderAimSpreadReduction;
 	SyncAimStateTags();
@@ -786,14 +792,19 @@ void ATPSCPPCharacter::DoADSStart()
 	// Sprinting has the lower priority: cancel it before switching the aim state.
 	DoSprintEnd();
 
+	CameraTimeline->SetPlayRate(2.f);
+	if (IsLocallyControlled())
+	{
+		BeginADSViewBlend();
+	}
 	AimState = EAimState::ADS;
 	SyncAimStateTags();
 	bPendingADS = true;
+	if (IsLocallyControlled()) PrepareFirstPersonWeapon(Combat->GetEquippedWeapon());
 	bInstantFOVRecovery = false;
 	SetMovementFacing(false);
 	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed * 0.5f;
 
-	CameraTimeline->SetPlayRate(2.f);
 	CameraTimeline->Play();
 
 	if (!HasAuthority())
@@ -867,6 +878,8 @@ void ATPSCPPCharacter::TryReload()
 	{
 		DoADSEnd();
 	}
+
+	if (bLoweringFirstPerson) FinishLocalADSView();
 
 	// Predict the reload so the owner sees it immediately. The server's replicated reload state (or
 	// the refusal notification) ends the prediction.
@@ -1026,51 +1039,18 @@ void ATPSCPPCharacter::DoADSEnd()
 	AimState = EAimState::Hipfire;
 	SyncAimStateTags();
 	bPendingADS = false;
-	FPS_Camera->SetActive(false);
-	FollowCamera->SetActive(true);
-
 	if (IsLocallyControlled())
 	{
-		if (USkeletalMeshComponent* CustomMeshComponent = GetCustomMesh())
+		if (FirstPersonWeapon && FPS_Camera->IsActive() && ADSTimeline->GetPlaybackPosition() > 0.f && !bEliminated)
 		{
-			CustomMeshComponent->SetVisibility(true);
+			bLoweringFirstPerson = true;
+			bUseLowerClip = !ADSTimeline->IsPlaying() || ADSTimeline->GetPlaybackPosition() >= ADSTimeline->GetTimelineLength() - KINDA_SMALL_NUMBER;
+			ADSTimeline->Reverse();
 		}
-
-		if (AWeapon* Weapon = Combat->GetEquippedWeapon())
+		else
 		{
-			Weapon->WeaponMesh->SetVisibility(true);
-
-			// Leaving ADS resets aim driven visuals, for example the scope lens back to opaque.
-			Weapon->SetAimBlend(0.f);
+			FinishLocalADSView();
 		}
-
-		if (ViewModelWeapon)
-		{
-			ViewModelWeapon->SetVisibility(false);
-		}
-
-		if (ScopeMask)
-		{
-			ScopeMask->SetVisibility(false);
-		}
-
-		// Leaving ADS always hides the scope reticle.
-		UpdateScopeReticleVisibility(false);
-
-		ADSTimeline->Stop();
-
-		if (ADSRecoilTimeline)
-		{
-			ADSRecoilTimeline->Stop();
-		}
-
-		// Leaving ADS restores the normal FOV immediately; only the arm length and socket offset
-		// blend back, so the reverse timeline must not blend the FOV.
-		bInstantFOVRecovery = true;
-		FollowCamera->SetFieldOfView(NormalFOV);
-
-		CameraTimeline->SetPlayRate(2.f);
-		CameraTimeline->Reverse();
 	}
 
 	if (HasEquippedWeapon())
@@ -1086,6 +1066,56 @@ void ATPSCPPCharacter::DoADSEnd()
 	{
 		Server_SetAimState(EAimState::Hipfire);
 	}
+}
+
+void ATPSCPPCharacter::FinishLocalADSView()
+{
+	EndADSViewBlend();
+	bLoweringFirstPerson = false;
+	FPS_Camera->SetActive(false);
+	FollowCamera->SetActive(true);
+
+	if (USkeletalMeshComponent* CustomMeshComponent = GetCustomMesh())
+	{
+		CustomMeshComponent->SetVisibility(true);
+	}
+
+	if (AWeapon* Weapon = Combat->GetEquippedWeapon())
+	{
+		Weapon->WeaponMesh->SetVisibility(true);
+
+		// Leaving ADS resets aim driven visuals, for example the scope lens back to opaque.
+		Weapon->SetAimBlend(0.f);
+	}
+
+	ReleaseFirstPersonWeapon();
+	if (ViewModelWeapon)
+	{
+		ViewModelWeapon->SetVisibility(false);
+	}
+
+	if (ScopeMask)
+	{
+		ScopeMask->SetVisibility(false);
+	}
+
+	// Leaving ADS always hides the scope reticle.
+	UpdateScopeReticleVisibility(false);
+
+	ADSTimeline->Stop();
+
+	if (ADSRecoilTimeline)
+	{
+		ADSRecoilTimeline->Stop();
+	}
+
+	// Leaving ADS restores the normal FOV immediately; only the arm length and socket offset
+	// blend back, so the reverse timeline must not blend the FOV.
+	bInstantFOVRecovery = true;
+	FollowCamera->SetFieldOfView(NormalFOV);
+
+	CameraTimeline->SetPlayRate(2.f);
+	CameraTimeline->Reverse();
 }
 
 void ATPSCPPCharacter::CameraTimelineUpdate(float Value)
@@ -1132,8 +1162,15 @@ void ATPSCPPCharacter::CameraTimelineFinished()
 					ViewModelWeapon->SetMaterial(MaterialIndex, Weapon->WeaponMesh->GetMaterial(MaterialIndex));
 				}
 
-				ViewModelWeapon->SetRelativeLocation(FPSWeaponStartLocation);
-				ViewModelWeapon->SetRelativeRotation(FPSWeaponRelativeRotation);
+				if (FirstPersonWeapon == Weapon)
+				{
+					FirstPersonBody->SetVisibility(true);
+				}
+				else
+				{
+					ViewModelWeapon->SetRelativeLocation(FPSWeaponStartLocation);
+					ViewModelWeapon->SetRelativeRotation(FPSWeaponRelativeRotation);
+				}
 				ViewModelWeapon->SetVisibility(true);
 			}
 
@@ -1175,7 +1212,15 @@ void ATPSCPPCharacter::ADSWeaponTimelineUpdate(float Value)
 
 	if (AWeapon* Weapon = Combat->GetEquippedWeapon())
 	{
-		if (ViewModelWeapon)
+		if (FirstPersonWeapon == Weapon)
+		{
+			// The pose clips already contain their authored easing. Sample them on the timeline clock.
+			float Start, End;
+			ADSWeaponCurveFloat->FloatCurve.GetTimeRange(Start, End);
+			const float Progress = FMath::GetRangePct(Start, End, ADSTimeline->GetPlaybackPosition());
+			SetFirstPersonPose(Progress);
+		}
+		else if (ViewModelWeapon)
 		{
 			ViewModelWeapon->SetRelativeLocation(
 				FMath::Lerp(FPSWeaponStartLocation, Weapon->FPSWeaponRelativeLocation, Value));
@@ -1307,8 +1352,17 @@ void ATPSCPPCharacter::UpdateRecoilReturn(float DeltaTime)
 
 void ATPSCPPCharacter::PlayADSRecoil(float PlayRate)
 {
-	if (!IsLocallyControlled() || AimState != EAimState::ADS || !ADSRecoilTimeline) return;
+	if (!IsLocallyControlled() || (AimState != EAimState::ADS && !bLoweringFirstPerson)) return;
 
+	if (FirstPersonWeapon)
+	{
+		if (auto* SourceAnim = Cast<UFirstPersonSourceAnimInstance>(FirstPersonSource->GetAnimInstance()))
+		{
+			SourceAnim->TriggerFire();
+		}
+		return;
+	}
+	if (!ADSRecoilTimeline) return;
 	ADSRecoilTimeline->SetPlayRate(PlayRate);
 	ADSRecoilTimeline->PlayFromStart();
 }
@@ -1522,6 +1576,12 @@ void ATPSCPPCharacter::MulticastElim_Implementation()
 	if (USkeletalMeshComponent* CustomMeshComponent = GetCustomMesh())
 	{
 		CustomMeshComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+
+	if (IsLocallyControlled() && (FirstPersonWeapon || bPendingADS || FPS_Camera->IsActive()))
+	{
+		bPendingADS = false;
+		FinishLocalADSView();
 	}
 
 	// Drop the equipped weapon so it falls as a physical pickup instead of floating on the ragdoll

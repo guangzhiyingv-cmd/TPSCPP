@@ -333,7 +333,7 @@ void AWeapon::Fire(bool bPlay, const FVector& HitTarget)
 	// ADS: play on the first-person view model instead of the third-person mesh
 	if (OwnerCharacter)
 	{
-		if (OwnerCharacter->IsLocallyControlled() && OwnerCharacter->GetAimState() == EAimState::ADS)
+		if (OwnerCharacter->IsShowingFirstPersonWeapon())
 		{
 			if (USkeletalMeshComponent* ViewModel = OwnerCharacter->GetViewModelWeapon())
 			{
