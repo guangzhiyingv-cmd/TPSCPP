@@ -30,6 +30,8 @@
 | 走动、跳跃时准星变大 | `VelocitySpreadMultiplier`、`AirborneSpreadBonus`、`SpreadInterpSpeed` | 取水平速度乘系数，再加插值后的滞空散布，落地后逐渐收回。 |
 | 肩射或 ADS 仍然很散 | `ShoulderAimSpreadReduction`、`ADSAimSpreadReduction`、`HipfireMinSpread`、`ShoulderMinSpread` | 先减当前瞄准状态的收缩量，再施加该状态下限。ADS 的最终散布可降至零。HUD 和普通武器的屏幕目标采样使用同一散布值。 |
 | 霰弹落点范围 | `PelletCount`、`PelletSpreadMaxAngleDegrees`、运行时当前锥角 | 每颗弹丸在枪口至准星中心的方向附近单独采样；表中的上限约束运行时锥角。 |
+| 第三人称开火时的上身动作 | `CharacterFireMontage` | 每发触发 `Cue.Weapon.Recoil`，在 Manny 的 `UpperBody` 插槽叠加动作，由 Iris 重定向。步枪、手枪蒙太奇均用 0.025 秒淡入；本地突击步枪 ADS 的手臂另读 `FirstPersonPoses.FireAdditive`。 |
+| 开火时玩家镜头的震感 | `FireCameraShake` | 当前五把武器共用 `BP_CameraShake_WeaponFire`。在其 Root Shake Pattern 里调 X 振幅改变后退距离，调 Roll 振幅改变侧倾，Duration 控制总时长。震动沿相机本地轴播放。 |
 | 首发、持续连发表现 | `SingleShotHorizontalRecoil`、`SingleShotVerticalRecoil`、两条 `AutoRecoil…Curve` | 本地相机先取单发幅度，连续开火再按持续时间取曲线，之后叠加扰动。松开开火后按延迟、恢复速度和垂直恢复比例回正，基准是最后一发施加的俯仰。 |
 | 射速与弹量 | `FireDelay`、`bAutomatic`、`MagCapacity`、`ReloadTime` | 本地定时器控制下一次请求；服务端 GE 的持续时间取 `max(FireDelay − CooldownTolerance, 0.01)` 秒。换弹能力用弹匣缺口和角色备弹计算装入量。 |
 

@@ -1,4 +1,6 @@
 #include "Components/CombatComponent.h"
+#include "AbilitySystemComponent.h"
+#include "AbilitySystem/TPSCPPGameplayTags.h"
 #include "Character/TPSCPPCharacter.h"
 #include "PlayerController/TPSCPPPlayerController.h"
 #include "HUD/PlayerHUD.h"
@@ -325,6 +327,13 @@ void UCombatComponent::PlayFireCosmetics(bool bPressed, const FVector_NetQuantiz
 		EquippedWeapon->UpdateFiringTime();
 		Character->NotifyWeaponFired();
 		Character->PlayADSRecoil(1.f / FMath::Max(EquippedWeapon->FireDelay, 0.01f));
+		if (UAbilitySystemComponent* ASC = Character->GetAbilitySystemComponent())
+		{
+			// Prediction or multicast has already delivered this shot to this machine.
+			FGameplayCueParameters Parameters;
+			Parameters.SourceObject = EquippedWeapon;
+			ASC->InvokeGameplayCueEvent(TPSCPPGameplayTags::Cue_Weapon_Recoil, EGameplayCueEvent::Executed, Parameters);
+		}
 	}
 }
 

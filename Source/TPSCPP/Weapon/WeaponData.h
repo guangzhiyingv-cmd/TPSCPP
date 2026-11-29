@@ -10,6 +10,7 @@ class UAnimInstance;
 class UAnimSequence;
 class UAnimationAsset;
 class UAnimMontage;
+class UCameraShakeBase;
 class UCurveFloat;
 class UParticleSystem;
 class USkeletalMesh;
@@ -48,6 +49,13 @@ struct TPSCPP_API FWeaponData : public FTableRowBase
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual")
 	TSoftObjectPtr<UAnimationAsset> FireAnim;
+
+	/** Additive firing pose on the world character's upper-body slot. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Recoil")
+	TObjectPtr<UAnimMontage> CharacterFireMontage;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Recoil")
+	TSubclassOf<UCameraShakeBase> FireCameraShake;
 
 	/** Montage played when the character reloads this weapon. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual")
