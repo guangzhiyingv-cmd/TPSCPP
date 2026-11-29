@@ -43,6 +43,11 @@ void UTPSCPPAnimInstance::NativeInitializeAnimation()
 	bHadGroundedSample = false;
 	bAwaitingTurnSide = false;
 	PlayingLayer.Reset();
+	bHasRestPose = false;
+	bDirectionalStartPlaying = false;
+	bDirectionalStartReady = false;
+	bRearStartReady = false;
+	RunCycleElapsed = -1.f;
 	HandoffElapsed = -1.f;
 }
 
@@ -174,6 +179,11 @@ void UTPSCPPAnimInstance::UpdateTurnaround(const ATPSCPPCharacter* Character, fl
 
 bool UTPSCPPAnimInstance::GetTurnaroundCycleTime(float PlayRate, float& Time) const
 {
+	if (RunCycleElapsed >= 0.f)
+	{
+		Time = RunCycleEntryTime + RunCycleElapsed * PlayRate;
+		return true;
+	}
 	if (HandoffElapsed < 0.f)
 	{
 		return false;

@@ -51,10 +51,29 @@ public:
 	/** Binds the tag mappings to the ability system; safe to call again when the instance is recreated. */
 	void InitializeWithAbilitySystem(UAbilitySystemComponent* ASC);
 
+	UFUNCTION(BlueprintPure, Category="Locomotion|Directional Start", meta=(BlueprintThreadSafe))
+	bool AllowStandardStartExit(bool StandardRule) const { return !bDirectionalStartPlaying && StandardRule; }
+
+	UPROPERTY(BlueprintReadOnly, Transient, Category="Locomotion|Directional Start")
+	bool bDirectionalStartReady = false;
+
+	UPROPERTY(BlueprintReadOnly, Transient, Category="Locomotion|Directional Start")
+	bool bRearStartReady = false;
+
+	UFUNCTION(BlueprintPure, Category="Locomotion|Directional Start", meta=(BlueprintThreadSafe))
+	float GetStartLeanWeight() const { return (bRearRunStart || bSprintRunStart) ? 0.f : 1.f; }
+
 	bool GetTurnaroundCycleTime(float PlayRate, float& Time) const;
 
 protected:
 	virtual void NativeInitializeAnimation() override;
+
+	UPROPERTY(EditDefaultsOnly, Category="Locomotion|Directional Start", meta=(ClampMin="0", ClampMax="45", Units="deg"))
+	float StartAngleTolerance = 22.5f;
+
+	/** Inside this angle from directly behind, always use the right turn. */
+	UPROPERTY(EditDefaultsOnly, Category="Locomotion|Directional Start", meta=(ClampMin="0", ClampMax="22.5", Units="deg"))
+	float RearStartTieAngle = 3.f;
 
 	UPROPERTY(EditDefaultsOnly, Category="Locomotion|Turnaround", meta=(ClampMin="90", ClampMax="180", Units="deg"))
 	float ReversalAngle = 150.f;
@@ -90,6 +109,31 @@ protected:
 	FTPSCPPGameplayTagPropertyMap GameplayTagPropertyMap;
 
 private:
+	void UpdateDirectionalStart(const ATPSCPPCharacter* Character, float DeltaSeconds);
+	void AdvanceDirectionalStart(const ATPSCPPCharacter* Character, float DeltaSeconds, UTurnaroundAnimLayer* Layer);
+
+	FVector RestPosition = FVector::ZeroVector;
+	FVector RunStartDirection = FVector::ZeroVector;
+	FTransform RestSupportFoot = FTransform::Identity;
+	FTransform RestRightFoot = FTransform::Identity;
+	bool bPlantOnRight = false;
+	float RunStartYawAdjustment = 0.f;
+	float RearStartEntryYawBias = 0.f;
+	float RunStartPlantLift = 0.f;
+	bool bRearRunStart = false;
+	bool bSprintRunStart = false;
+	FVector LastStartPosition = FVector::ZeroVector;
+	float StalledStartTime = 0.f;
+	float PlantReleaseStart = 0.f;
+	float PlantReleaseEnd = 0.f;
+	float RestActorYaw = 0.f;
+	float RestMeshYaw = 0.f;
+	float RunStartExitTime = 0.f;
+	float RunCycleEntryTime = 0.f;
+	float RunCycleElapsed = -1.f;
+	bool bHasRestPose = false;
+	bool bDirectionalStartPlaying = false;
+
 	void UpdateTurnaround(const ATPSCPPCharacter* Character, float DeltaSeconds);
 
 	FVector PreviousVelocity = FVector::ZeroVector;

@@ -17,6 +17,7 @@ void UTPSCPPAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	const ATPSCPPCharacter* Character = Cast<ATPSCPPCharacter>(TryGetPawnOwner());
 	bUseThirdPersonAimPose = Character && Character->IsAiming();
 	UpdateTurnaround(Character, DeltaSeconds);
+	UpdateDirectionalStart(Character, DeltaSeconds);
 }
 
 void UTPSCPPAnimInstance::AddDefaultMappings()

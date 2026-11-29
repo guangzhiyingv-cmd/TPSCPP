@@ -44,12 +44,108 @@ struct FTurnaroundPose
 	float ExitStrideLeadTime = 0.f;
 };
 
+USTRUCT(BlueprintType)
+struct FDirectionalRunStart
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditDefaultsOnly)
+	TObjectPtr<UAnimSequence> Sequence;
+
+	UPROPERTY(EditDefaultsOnly, meta=(Units="s", ClampMin="0"))
+	float ExitTime = 0.f;
+
+	UPROPERTY(EditDefaultsOnly, meta=(Units="s", ClampMin="0"))
+	float CycleEntryTime = 0.f;
+
+	UPROPERTY(EditDefaultsOnly)
+	bool bFirstPlantOnRight = false;
+
+	/** First support interval in authored sequence time. */
+	UPROPERTY(EditDefaultsOnly, meta=(Units="s", ClampMin="0"))
+	float BeginPlantRelease = 0.f;
+
+	UPROPERTY(EditDefaultsOnly, meta=(Units="s", ClampMin="0"))
+	float EndPlantRelease = 0.f;
+};
+
+USTRUCT(BlueprintType)
+struct FDirectionalStartPair
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditDefaultsOnly)
+	FDirectionalRunStart Left;
+
+	UPROPERTY(EditDefaultsOnly)
+	FDirectionalRunStart Right;
+};
+
 UCLASS()
 class TPSCPP_API UTurnaroundAnimLayer : public UAnimInstance
 {
 	GENERATED_BODY()
 
 public:
+	UPROPERTY(EditDefaultsOnly, Category="Anim Set|Directional Start")
+	FDirectionalRunStart LeftRunStart;
+
+	UPROPERTY(EditDefaultsOnly, Category="Anim Set|Directional Start")
+	FDirectionalRunStart RightRunStart;
+
+	UPROPERTY(EditDefaultsOnly, Category="Anim Set|Directional Start")
+	FDirectionalRunStart LeftRearRunStart;
+
+	UPROPERTY(EditDefaultsOnly, Category="Anim Set|Directional Start")
+	FDirectionalRunStart RightRearRunStart;
+
+	UPROPERTY(EditDefaultsOnly, Category="Anim Set|Directional Start|Sprint")
+	FDirectionalStartPair SprintSideStarts;
+
+	UPROPERTY(EditDefaultsOnly, Category="Anim Set|Directional Start|Sprint")
+	FDirectionalStartPair SprintRearStarts;
+
+	const FDirectionalRunStart& GetDirectionalStart(bool bSprint, bool bRear, bool bLeft) const
+	{
+		if (bSprint)
+		{
+			const FDirectionalStartPair& Pair = bRear ? SprintRearStarts : SprintSideStarts;
+			return bLeft ? Pair.Left : Pair.Right;
+		}
+		if (bRear)
+		{
+			return bLeft ? LeftRearRunStart : RightRearRunStart;
+		}
+		return bLeft ? LeftRunStart : RightRunStart;
+	}
+
+	UPROPERTY(BlueprintReadOnly, Transient, Category="Directional Start")
+	TObjectPtr<UAnimSequence> RunStartSequence;
+
+	UPROPERTY(BlueprintReadOnly, Transient, Category="Directional Start")
+	float RunStartTime = 0.f;
+
+	UPROPERTY(BlueprintReadOnly, Transient, Category="Directional Start")
+	float RunStartYaw = 0.f;
+
+	UPROPERTY(BlueprintReadOnly, Transient, Category="Directional Start")
+	float RearStartIdleYaw = 0.f;
+
+	UPROPERTY(BlueprintReadOnly, Transient, Category="Directional Start")
+	bool bUseDirectionalStart = false;
+
+	UPROPERTY(BlueprintReadOnly, Transient, Category="Directional Start")
+	FVector FirstPlantLocation = FVector::ZeroVector;
+
+	UPROPERTY(BlueprintReadOnly, Transient, Category="Directional Start")
+	FRotator FirstPlantRotation = FRotator::ZeroRotator;
+
+	UPROPERTY(BlueprintReadOnly, Transient, Category="Directional Start")
+	float FirstPlantWeight = 0.f;
+
+	UPROPERTY(BlueprintReadOnly, Transient, Category="Directional Start")
+	float FirstRightPlantWeight = 0.f;
+
 	bool StartTurn(bool bSprint, bool bLeft, bool bLeftFootLow, bool bRestart, double Elapsed, float MeshYaw, float ApproachYaw,
 		const FMarkerSyncAnimPosition& Phase, const FTurnaroundFootSample& Foot, const FVector& ContactVelocity,
 		float ToeWeight, float PhaseTolerance, float VelocityWeightSeconds);
