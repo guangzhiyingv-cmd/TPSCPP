@@ -1599,15 +1599,22 @@ void ATPSCPPCharacter::StartDissolve()
 	if (!DissolveCurve || !DissolveTimeline) return;
 
 	DissolveMIs.Empty();
-	for (int32 i = 0; i < GetMesh()->GetNumMaterials(); ++i)
+	for (USkeletalMeshComponent* MeshComponent : {GetMesh(), GetCustomMesh()})
 	{
-		DissolveMIs.Add(GetMesh()->CreateAndSetMaterialInstanceDynamic(i));
-	}
-	if (USkeletalMeshComponent* CustomMeshComponent = GetCustomMesh())
-	{
-		for (int32 i = 0; i < CustomMeshComponent->GetNumMaterials(); ++i)
+		if (!MeshComponent) continue;
+		for (int32 Index = 0; Index < MeshComponent->GetNumMaterials(); ++Index)
 		{
-			DissolveMIs.Add(CustomMeshComponent->CreateAndSetMaterialInstanceDynamic(i));
+			DissolveMIs.Add(MeshComponent->CreateAndSetMaterialInstanceDynamic(Index));
+		}
+
+		// The component overlay is a separate draw and has no ordinary material slot.
+		UMaterialInterface* Overlay = MeshComponent->GetOverlayMaterial();
+		float DefaultValue;
+		if (Overlay && Overlay->GetScalarParameterValue(DissolveParameterName, DefaultValue))
+		{
+			UMaterialInstanceDynamic* Instance = UMaterialInstanceDynamic::Create(Overlay, MeshComponent);
+			MeshComponent->SetOverlayMaterial(Instance);
+			DissolveMIs.Add(Instance);
 		}
 	}
 

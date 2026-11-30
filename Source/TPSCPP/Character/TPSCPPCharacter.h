@@ -754,7 +754,7 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Effects")
 	FName DissolveParameterName = TEXT("Dissolve");
 
-	/** Per-material-slot dynamic instances used to dissolve the whole character. */
+	/** Dynamic material instances driven by the death timeline, including mesh overlays. */
 	UPROPERTY(Transient)
 	TArray<UMaterialInstanceDynamic*> DissolveMIs;
 
