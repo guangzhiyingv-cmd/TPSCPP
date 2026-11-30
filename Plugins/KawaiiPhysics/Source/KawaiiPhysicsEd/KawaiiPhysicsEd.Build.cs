@@ -8,13 +8,18 @@ public class KawaiiPhysicsEd : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
-		PrivateDependencyModuleNames.AddRange(new[]
+		PublicDependencyModuleNames.AddRange(new[]
 		{
 			"Core",
 			"CoreUObject",
 			"Engine",
-			"InputCore",
 			"KawaiiPhysics",
+			"GameplayTags"
+		});
+
+		PrivateDependencyModuleNames.AddRange(new[]
+		{
+			"InputCore",
 			"AnimGraph",
 			"BlueprintGraph",
 			"Persona",
@@ -22,7 +27,23 @@ public class KawaiiPhysicsEd : ModuleRules
 			"AnimGraphRuntime",
 			"Slate",
 			"SlateCore",
-			"DeveloperSettings"
+			"DeveloperSettings",
+			"Settings",
+			"PropertyEditor",
+			"ContentBrowser",
+			"SourceControl",
+			"AssetRegistry",
+			"ApplicationCore",
+			"Kismet",
+			"ToolMenus",
+			"Json",
+			"JsonUtilities",
+			"DesktopPlatform",
+			"Projects",
+			"Sequencer",
+			"SequencerCore",
+			"MovieScene",
+			"KawaiiPhysicsSequencer"
 		});
 
 		if(Target.Version.MajorVersion >= 5)
