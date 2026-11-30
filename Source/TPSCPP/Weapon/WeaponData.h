@@ -12,6 +12,7 @@ class UAnimationAsset;
 class UAnimMontage;
 class UCameraShakeBase;
 class UCurveFloat;
+class UMaterialInterface;
 class UParticleSystem;
 class USkeletalMesh;
 class USoundBase;
@@ -46,6 +47,18 @@ struct TPSCPP_API FWeaponData : public FTableRowBase
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual")
 	TSoftObjectPtr<USkeletalMesh> WeaponMesh;
+
+	/** Shared firing and presentation origin, with local +X along the barrel. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual")
+	FName MuzzleSocket = TEXT("MuzzleFlash");
+
+	/** Set to None to use the support hand from the animation. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual")
+	FName SupportHandSocket = TEXT("LeftHandSocket");
+
+	/** Rotation of the world weapon relative to the character's right-hand socket. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual")
+	FRotator WorldGripRotation = FRotator::ZeroRotator;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual")
 	TSoftObjectPtr<UAnimationAsset> FireAnim;
@@ -155,6 +168,10 @@ struct TPSCPP_API FWeaponData : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ADS")
 	FVector FPSWeaponRelativeLocation = FVector(30.f, 0.f, -20.f);
 
+	/** Slot overrides used only on the owner's ADS weapon. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ADS")
+	TMap<FName, TObjectPtr<UMaterialInterface>> FirstPersonMaterialOverrides;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ADS", meta = (ClampMin = 1, ClampMax = 160))
 	float ADSFOV = 70.f;
 
@@ -237,4 +254,8 @@ struct TPSCPP_API FWeaponData : public FTableRowBase
 	/** Reticle shown through the scope once the player is fully aimed down sights. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scope")
 	TSoftObjectPtr<UTexture2D> ScopeReticleTexture;
+
+	/** Optional world widget surface material. The SlateUI parameter receives the drawn reticle. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scope")
+	TObjectPtr<UMaterialInterface> ScopeReticleWorldMaterial;
 };

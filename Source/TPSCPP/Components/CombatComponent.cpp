@@ -107,11 +107,7 @@ void UCombatComponent::EquipWeapon(AWeapon* WeaponToEquip)
 	Character->OnEquippedWeaponChanged();
 	EquippedWeapon->SetOwner(Character);
 	EquippedWeapon->SetWeaponState(EWeaponState::EWS_Equipped);
-	// Attach the weapon mesh to the character's right hand socket
-	EquippedWeapon->WeaponMesh->AttachToComponent(
-		CustomMesh,
-		FAttachmentTransformRules::SnapToTargetNotIncludingScale,
-		TEXT("hand_rSocket"));
+	AttachEquippedWeapon(CustomMesh);
 
 	SetOverlappingWeapon(nullptr);
 
@@ -120,6 +116,15 @@ void UCombatComponent::EquipWeapon(AWeapon* WeaponToEquip)
 	Character->bIsEquipped = true;
 	Character->LinkAnimLayer(EquippedWeapon->GetAnimLayer());
 	UpdateAmmoHUD();
+}
+
+void UCombatComponent::AttachEquippedWeapon(USkeletalMeshComponent* CustomMesh) const
+{
+	EquippedWeapon->WeaponMesh->AttachToComponent(
+		CustomMesh,
+		FAttachmentTransformRules::SnapToTargetNotIncludingScale,
+		Character->GetWeaponGripSocket());
+	EquippedWeapon->WeaponMesh->SetRelativeRotation(EquippedWeapon->GetWeaponData().WorldGripRotation);
 }
 
 void UCombatComponent::DropEquippedWeapon()
@@ -161,10 +166,7 @@ void UCombatComponent::OnRep_EquippedWeapon()
 		}
 
 		EquippedWeapon->SetWeaponState(EWeaponState::EWS_Equipped);
-		EquippedWeapon->WeaponMesh->AttachToComponent(
-			CustomMesh,
-			FAttachmentTransformRules::SnapToTargetNotIncludingScale,
-			TEXT("hand_rSocket"));
+		AttachEquippedWeapon(CustomMesh);
 		Character->SetMovementFacing(Character->IsSprinting());
 		Character->LinkAnimLayer(EquippedWeapon->GetAnimLayer());
 		UpdateAmmoHUD();

@@ -4,6 +4,11 @@
 #include "Animation/AnimSequence.h"
 #include "Camera/CameraComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/Image.h"
+#include "Components/ScopeReticleComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/Texture2D.h"
+#include "PlayerController/TPSCPPPlayerController.h"
 #include "Weapon/Weapon.h"
 #include "TPSCPP.h"
 #include "Misc/ScopeRWLock.h"
@@ -47,9 +52,9 @@ void ATPSCPPCharacter::PrepareFirstPersonWeapon(AWeapon* Weapon)
         UE_LOG(LogTPSCPP, Error, TEXT("Incomplete first-person poses for %s"), *Weapon->GetName());
         return;
     }
-    if (!CustomMesh->DoesSocketExist(FirstPersonGripSocket) || !Weapon->WeaponMesh->DoesSocketExist(TEXT("LeftHandSocket")))
+    if (!CustomMesh->DoesSocketExist(FirstPersonGripSocket))
     {
-        UE_LOG(LogTPSCPP, Error, TEXT("Cannot place rifle grip for %s on %s"), *Weapon->GetName(), *CustomMesh->GetName());
+        UE_LOG(LogTPSCPP, Error, TEXT("Cannot place weapon grip for %s on %s"), *Weapon->GetName(), *CustomMesh->GetName());
         return;
     }
 
@@ -94,9 +99,13 @@ void ATPSCPPCharacter::PrepareFirstPersonWeapon(AWeapon* Weapon)
     const FTransform SocketInView = FirstPersonBody->GetSocketTransform(FirstPersonGripSocket)
         .GetRelativeTransform(FPS_Camera->GetComponentTransform());
     Attachment.SetScale3D(Attachment.GetScale3D() * FTransform::GetSafeScaleReciprocal(SocketInView.GetScale3D()));
-    const FTransform Grip = Weapon->WeaponMesh->GetSocketTransform(TEXT("LeftHandSocket"), RTS_Component)
-        * Attachment * FirstPersonBody->GetSocketTransform(FirstPersonGripSocket, RTS_ParentBoneSpace);
-    BodyAnim->SetLeftHandGrip(Grip, true);
+    FTransform Grip = FTransform::Identity;
+    const bool bHasGrip = Weapon->GetSupportHandTransform(Grip);
+    if (bHasGrip)
+    {
+        Grip = Grip * Attachment * FirstPersonBody->GetSocketTransform(FirstPersonGripSocket, RTS_ParentBoneSpace);
+    }
+    BodyAnim->SetLeftHandGrip(Grip, bHasGrip);
     SourceAnim->Configure(Poses);
     SourceAnim->SetAimProgress(1.f);
     EvaluateLocalPose(*FirstPersonSource);
@@ -104,6 +113,30 @@ void ATPSCPPCharacter::PrepareFirstPersonWeapon(AWeapon* Weapon)
 
     ViewModelWeapon->AttachToComponent(FirstPersonBody, FAttachmentTransformRules::SnapToTargetIncludingScale, FirstPersonGripSocket);
     ViewModelWeapon->SetRelativeTransform(Attachment);
+    FirstPersonOpticalEyeInHold.Reset();
+    static const FName OcularSocket(TEXT("ADS_Ocular"));
+    static const FName EyeSocket(TEXT("ADS_Eye"));
+    const auto* GunMesh = Weapon->GetWeaponMesh();
+    const bool bOcular = GunMesh->DoesSocketExist(OcularSocket);
+    const bool bEye = GunMesh->DoesSocketExist(EyeSocket);
+    bHasOpticalSight = bOcular || bEye;
+    if (bHasOpticalSight)
+    {
+        const FTransform Ocular = GunMesh->GetSocketTransform(OcularSocket, RTS_Component);
+        const FVector Axis = Ocular.GetRotation().GetAxisX();
+        const FVector ToEye = GunMesh->GetSocketTransform(EyeSocket, RTS_Component).GetLocation() - Ocular.GetLocation();
+        const double Relief = -FVector::DotProduct(ToEye, Axis);
+        if (bOcular && bEye && Relief > UE_SMALL_NUMBER && (ToEye + Relief * Axis).IsNearlyZero(0.01))
+        {
+            const FTransform GunInBody = ViewModelWeapon->GetComponentTransform().GetRelativeTransform(FirstPersonBody->GetComponentTransform());
+            const FTransform EyeInGun(Ocular.GetRotation(), Ocular.GetLocation() - Axis * Relief);
+            FirstPersonOpticalEyeInHold = EyeInGun * GunInBody;
+        }
+        else
+        {
+            UE_LOG(LogTPSCPP, Warning, TEXT("%s: place ADS_Eye behind ADS_Ocular on its local X axis; skipping first-person optical alignment."), *Weapon->GetName());
+        }
+    }
     // Keep the authored sight picture, moving the entire rig rather than pulling the rifle out of the wrist.
     const FTransform HoldInSource = ViewModelWeapon->GetComponentTransform().GetRelativeTransform(FirstPersonSource->GetComponentTransform());
     const FTransform SightAligned(FPSWeaponRelativeRotation, Weapon->FPSWeaponRelativeLocation, Poses.GripOffset.GetScale3D());
@@ -119,9 +152,75 @@ bool ATPSCPPCharacter::IsShowingFirstPersonWeapon() const
     return IsLocallyControlled() && ViewModelWeapon->IsVisible();
 }
 
+void ATPSCPPCharacter::PrepareWorldScopeReticle(AWeapon* Weapon)
+{
+    USkeletalMesh* Aperture = ScopeMask ? ScopeMask->GetSkeletalMeshAsset() : nullptr;
+    UTexture2D* Texture = Weapon->ScopeReticleTexture;
+    if (!Texture || !Aperture) return;
+
+    if (!WorldScopeReticle)
+    {
+        WorldScopeReticle = NewObject<UScopeReticleComponent>(this, TEXT("WorldScopeReticle"));
+        WorldScopeReticle->SetupAttachment(ScopeMask);
+        WorldScopeReticle->SetWidgetSpace(EWidgetSpace::World);
+        WorldScopeReticle->SetBlendMode(EWidgetBlendMode::Transparent);
+        WorldScopeReticle->SetBackgroundColor(FLinearColor::Transparent);
+        WorldScopeReticle->SetOnlyOwnerSee(true);
+        WorldScopeReticle->SetWindowFocusable(false);
+        WorldScopeReticle->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        WorldScopeReticle->SetGenerateOverlapEvents(false);
+        WorldScopeReticle->SetCastShadow(false);
+        WorldScopeReticle->SetManuallyRedraw(true);
+        WorldScopeReticle->SetVisibility(false);
+        WorldScopeReticle->RegisterComponent();
+        WorldScopeReticle->SetComponentTickEnabled(false);
+
+        WorldScopeReticleImage = NewObject<UImage>(this);
+        WorldScopeReticle->SetSlateWidget(WorldScopeReticleImage->TakeWidget());
+    }
+
+    const FBoxSphereBounds Bounds = Aperture->GetBounds();
+    const double Width = 2.0 * FMath::Min(Bounds.BoxExtent.Y, Bounds.BoxExtent.Z) * ScopeReticleDiameterFraction;
+    const int32 Resolution = FMath::Max(Texture->GetSizeX(), Texture->GetSizeY());
+    WorldScopeReticle->SetMaterial(0, Weapon->GetWeaponData().ScopeReticleWorldMaterial);
+    WorldScopeReticleImage->SetBrushFromTexture(Texture);
+    WorldScopeReticle->SetDrawSize(FVector2D(Resolution, Resolution));
+    WorldScopeReticle->SetAperturePlaneX(Bounds.Origin.X);
+    WorldScopeReticle->SetRelativeRotation(FRotator(0.f, 180.f, 0.f));
+    WorldScopeReticle->SetRelativeScale3D(FVector(Width / Resolution));
+    WorldScopeReticle->RequestRenderUpdate();
+    LocalScopeWeapon = Weapon;
+}
+
+void ATPSCPPCharacter::UpdateScopeReticleVisibility(bool bShouldShow)
+{
+    if (bScopeReticleVisible == bShouldShow) return;
+    bScopeReticleVisible = bShouldShow;
+
+    if (LocalScopeWeapon && WorldScopeReticle)
+    {
+        WorldScopeReticle->SetVisibility(bShouldShow);
+        WorldScopeReticle->SetComponentTickEnabled(bShouldShow);
+        if (bShouldShow)
+        {
+            WorldScopeReticle->AlignToViewCenter();
+            WorldScopeReticle->RequestRenderUpdate();
+        }
+        return;
+    }
+
+    // Retain the HUD path for optics configured without a physical aperture.
+    if (ATPSCPPPlayerController* Player = Cast<ATPSCPPPlayerController>(Controller))
+    {
+        AWeapon* Weapon = Combat ? Combat->GetEquippedWeapon() : nullptr;
+        Player->SetScopeReticleHUD(bShouldShow && Weapon ? Weapon->ScopeReticleTexture : nullptr);
+    }
+}
+
 void ATPSCPPCharacter::OnEquippedWeaponChanged()
 {
-    if (!FirstPersonWeapon || FirstPersonWeapon == Combat->GetEquippedWeapon()) return;
+    AWeapon* PresentedWeapon = LocalScopeWeapon ? LocalScopeWeapon.Get() : FirstPersonWeapon.Get();
+    if (!PresentedWeapon || PresentedWeapon == Combat->GetEquippedWeapon()) return;
     if (AimState == EAimState::ADS) DoADSEnd();
     else FinishLocalADSView();
 }

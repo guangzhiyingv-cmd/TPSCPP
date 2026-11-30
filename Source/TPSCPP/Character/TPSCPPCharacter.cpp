@@ -587,7 +587,8 @@ void ATPSCPPCharacter::GetLeftHandSocketData(
 	}
 
 	AWeapon* Weapon = Combat->GetEquippedWeapon();
-	if (!Weapon || !Weapon->WeaponMesh)
+	FTransform Grip;
+	if (!Weapon || !Weapon->GetSupportHandTransform(Grip))
 	{
 		return;
 	}
@@ -596,7 +597,7 @@ void ATPSCPPCharacter::GetLeftHandSocketData(
 	if (bInAttachmentBoneSpace)
 	{
 		// Compose the attachment chain without sampling the character's previously evaluated wrist.
-		OutRelativeTransform = WeaponMesh->GetSocketTransform(TEXT("LeftHandSocket"), RTS_Component)
+		OutRelativeTransform = Grip
 			* WeaponMesh->GetRelativeTransform()
 			* CustomMeshComponent->GetSocketTransform(WeaponMesh->GetAttachSocketName(), RTS_ParentBoneSpace);
 		OutXAxis = OutRelativeTransform.GetRotation().GetAxisX();
@@ -604,7 +605,7 @@ void ATPSCPPCharacter::GetLeftHandSocketData(
 	}
 	else
 	{
-		const FTransform SocketWorld = WeaponMesh->GetSocketTransform(TEXT("LeftHandSocket"), RTS_World);
+		const FTransform SocketWorld = Grip * WeaponMesh->GetComponentTransform();
 		const FTransform MeshWorld = CustomMeshComponent->GetComponentTransform();
 		OutRelativeTransform = SocketWorld.GetRelativeTransform(MeshWorld);
 		OutXAxis = MeshWorld.InverseTransformVector(SocketWorld.GetRotation().GetAxisX()).GetSafeNormal();
@@ -1084,6 +1085,7 @@ void ATPSCPPCharacter::FinishLocalADSView()
 
 	// Leaving ADS always hides the scope reticle.
 	UpdateScopeReticleVisibility(false);
+	LocalScopeWeapon = nullptr;
 
 	ADSTimeline->Stop();
 
@@ -1134,6 +1136,15 @@ void ATPSCPPCharacter::CameraTimelineFinished()
 					ViewModelWeapon->SetMaterial(MaterialIndex, Weapon->WeaponMesh->GetMaterial(MaterialIndex));
 				}
 
+				for (const auto& Override : Weapon->GetWeaponData().FirstPersonMaterialOverrides)
+				{
+					const int32 Slot = ViewModelWeapon->GetMaterialIndex(Override.Key);
+					if (Slot != INDEX_NONE && Override.Value)
+					{
+						ViewModelWeapon->SetMaterial(Slot, Override.Value);
+					}
+				}
+
 				if (FirstPersonWeapon == Weapon)
 				{
 					FirstPersonBody->SetVisibility(true);
@@ -1172,6 +1183,7 @@ void ATPSCPPCharacter::CameraTimelineFinished()
 				ScopeMask->SetVisibility(!Weapon->ScopeMaskMesh.IsNull());
 			}
 
+			PrepareWorldScopeReticle(Weapon);
 			ADSTimeline->SetPlayRate(Weapon->ADSTimelinePlayRate);
 			ADSTimeline->PlayFromStart();
 		}
@@ -1206,32 +1218,6 @@ void ATPSCPPCharacter::ADSWeaponTimelineUpdate(float Value)
 
 		// The scope reticle is a hard gate: it only appears once the player is fully aimed.
 		UpdateScopeReticleVisibility(Value >= ScopeReticleShowBlend);
-	}
-}
-
-void ATPSCPPCharacter::UpdateScopeReticleVisibility(bool bShouldShow)
-{
-	// Only redundant shows are skipped: a hide always goes through, so a stale cache can never keep
-	// the reticle on screen.
-	if (bShouldShow && bScopeReticleVisible)
-	{
-		return;
-	}
-	bScopeReticleVisible = bShouldShow;
-
-	UTexture2D* ReticleTexture = nullptr;
-	if (bShouldShow && Combat)
-	{
-		if (const AWeapon* Weapon = Combat->GetEquippedWeapon())
-		{
-			ReticleTexture = Weapon->ScopeReticleTexture;
-		}
-	}
-
-	PlayerController = PlayerController == nullptr ? Cast<ATPSCPPPlayerController>(GetController()) : PlayerController;
-	if (PlayerController)
-	{
-		PlayerController->SetScopeReticleHUD(ReticleTexture);
 	}
 }
 

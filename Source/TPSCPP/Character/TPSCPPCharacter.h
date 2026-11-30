@@ -97,6 +97,8 @@ class ATPSCPPCharacter : public ACharacter, public IAbilitySystemInterface
 	mutable FRWLock RiflePoseLock;
 	FRifleAimPose WorldRiflePose;
 	FRifleAimPose LocalRiflePose;
+	TOptional<FTransform> FirstPersonOpticalEyeInHold;
+	bool bHasOpticalSight = false;
 	UPROPERTY(Replicated)
 	FRifleVisualTarget RifleVisualTarget;
 	double LastAimSendTime = -1.;
@@ -128,6 +130,16 @@ class ATPSCPPCharacter : public ACharacter, public IAbilitySystemInterface
 	void ReleaseFirstPersonWeapon();
 	void SetFirstPersonPose(float Alpha);
 	void FinishLocalADSView();
+	void PrepareWorldScopeReticle(AWeapon* Weapon);
+
+	UPROPERTY(Transient)
+	TObjectPtr<class UScopeReticleComponent> WorldScopeReticle;
+
+	UPROPERTY(Transient)
+	TObjectPtr<class UImage> WorldScopeReticleImage;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AWeapon> LocalScopeWeapon;
 
 	/** Mask drawn only to CustomDepth while aiming: it marks the scope area the post process magnifies. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
@@ -315,6 +327,8 @@ public:
 	/** Resolves the Blueprint-owned custom mesh by component tag. */
 	UFUNCTION(BlueprintCallable, Category = "Custom Mesh")
 	bool ResolveCustomMesh();
+
+	FName GetWeaponGripSocket() const { return FirstPersonGripSocket; }
 
 	/** Returns the Blueprint-owned custom mesh used for weapon attachment. */
 	UFUNCTION(BlueprintPure, Category = "Custom Mesh")
@@ -619,7 +633,7 @@ protected:
 	UFUNCTION()
 	void ADSRecoilTimelineUpdate(float Value);
 
-	/** Shows or hides the scope reticle on the owning client's HUD. */
+	/** Shows the owning player's reticle when the scope is raised. */
 	void UpdateScopeReticleVisibility(bool bShouldShow);
 
 	/** Current aiming state. Hipfire is the base state; Shoulder and ADS cannot switch directly. */
@@ -637,6 +651,10 @@ protected:
 	/** ADS blend required before the scope reticle shows at all. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat", meta = (ClampMin = 0.f, ClampMax = 1.f))
 	float ScopeReticleShowBlend = 0.99f;
+
+	/** Width of the world widget relative to the optical aperture diameter. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Scope", meta = (ClampMin = 0.01, ClampMax = 1.0))
+	float ScopeReticleDiameterFraction = 0.89f;
 
 	/** Fallback reload montage used when the equipped weapon's data row has none. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Animation")

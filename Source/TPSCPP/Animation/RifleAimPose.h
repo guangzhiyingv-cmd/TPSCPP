@@ -28,4 +28,7 @@ struct FRifleAimPose
 	FVector SightInWrist = FVector::ZeroVector;
 	FVector Target = FVector::ZeroVector;
 	bool bUseSightPivot = false;
+	// The optical frame is sampled from the unmodified hold, so alignment preserves animated recoil.
+	TOptional<FTransform> OpticalEyeInHold;
+	FVector ViewForward = FVector::ForwardVector;
 };

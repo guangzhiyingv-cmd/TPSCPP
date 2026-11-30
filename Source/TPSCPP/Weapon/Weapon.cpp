@@ -53,6 +53,21 @@ AWeapon::AWeapon()
 	Ammo = MagCapacity;
 }
 
+bool AWeapon::GetSupportHandTransform(FTransform& OutMeshSpace) const
+{
+	const FName Socket = WeaponData.SupportHandSocket;
+	if (!WeaponMesh || Socket.IsNone() || !WeaponMesh->DoesSocketExist(Socket)) return false;
+	OutMeshSpace = WeaponMesh->GetSocketTransform(Socket, RTS_Component);
+	return true;
+}
+
+bool AWeapon::GetMuzzleTransform(const USkeletalMeshComponent* Mesh, ERelativeTransformSpace Space, FTransform& OutTransform) const
+{
+	if (!Mesh || !Mesh->DoesSocketExist(WeaponData.MuzzleSocket)) return false;
+	OutTransform = Mesh->GetSocketTransform(WeaponData.MuzzleSocket, Space);
+	return true;
+}
+
 void AWeapon::PostInitializeComponents()
 {
 	Super::PostInitializeComponents();
@@ -201,6 +216,12 @@ void AWeapon::BeginPlay()
 	// current DataTable asset even when an already-loaded editor world actor still holds stale
 	// transient values from an earlier data-table edit.
 	ApplyWeaponData(false);
+	if (WeaponMesh && WeaponMesh->GetSkeletalMeshAsset() && !WeaponData.SupportHandSocket.IsNone()
+		&& !WeaponMesh->DoesSocketExist(WeaponData.SupportHandSocket))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("%s: missing support-hand socket %s on %s; keeping the animated hand pose."),
+			*GetName(), *WeaponData.SupportHandSocket.ToString(), *GetNameSafe(WeaponMesh->GetSkeletalMeshAsset()));
+	}
 
 	if (HasAuthority())
 	{

@@ -153,6 +153,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Weapon Data")
 	const FWeaponData& GetWeaponData() const { return WeaponData; }
 
+	bool GetSupportHandTransform(FTransform& OutMeshSpace) const;
+
+	bool GetMuzzleTransform(const USkeletalMeshComponent* Mesh, ERelativeTransformSpace Space, FTransform& OutTransform) const;
+
 	/** Shotguns disable screen-space aim spread so all pellets share the exact screen center. */
 	UFUNCTION(BlueprintPure, Category = "Weapon")
 	virtual bool ShouldApplyAimSpread() const { return true; }

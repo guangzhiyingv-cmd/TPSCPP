@@ -6,18 +6,19 @@
 
 namespace
 {
-FRifleAimPose BuildPose(USkeletalMeshComponent* Body, USkeletalMeshComponent* Gun,
+FRifleAimPose BuildPose(const AWeapon& Weapon, USkeletalMeshComponent* Body, USkeletalMeshComponent* Gun,
 	const FVector& Target, const FVector& Sight, bool bFirstPerson)
 {
 	FRifleAimPose Pose;
-	if (!Body || !Gun || Gun->GetAttachParent() != Body || !Gun->DoesSocketExist(TEXT("MuzzleFlash")))
+	FTransform Muzzle;
+	if (!Body || !Gun || Gun->GetAttachParent() != Body || !Weapon.GetMuzzleTransform(Gun, RTS_Component, Muzzle))
 	{
 		return Pose;
 	}
 	const FTransform GunInWrist = Gun->GetRelativeTransform() *
 		Body->GetSocketTransform(Gun->GetAttachSocketName(), RTS_ParentBoneSpace);
 	Pose.Mesh = Body;
-	Pose.MuzzleInWrist = Gun->GetSocketTransform(TEXT("MuzzleFlash"), RTS_Component) * GunInWrist;
+	Pose.MuzzleInWrist = Muzzle * GunInWrist;
 	Pose.SightInWrist = GunInWrist.TransformPosition(Sight);
 	Pose.Target = Body->GetComponentTransform().InverseTransformPosition(Target);
 	Pose.bUseSightPivot = bFirstPerson;
@@ -94,7 +95,7 @@ void ATPSCPPCharacter::UpdateRifleAim()
 	if (bAim && RifleVisualTarget.Weapon == Gun)
 	{
 		const FVector Point = GetVisualRiflePoint(Gun, RifleVisualTarget.Eye, RifleVisualTarget.Point);
-		Pose = BuildPose(CustomMesh, Gun->WeaponMesh, Point, FVector::ZeroVector, false);
+		Pose = BuildPose(*Gun, CustomMesh, Gun->WeaponMesh, Point, FVector::ZeroVector, false);
 	}
 	else
 	{
@@ -125,10 +126,23 @@ void ATPSCPPCharacter::UpdateLocalRifleAim(const FMinimalViewInfo& View)
 		LastAimSendTime = Now;
 	}
 	const FVector VisualPoint = GetVisualRiflePoint(Gun, View.Location, Point);
-	FRifleAimPose WorldPose = BuildPose(CustomMesh, Gun->WeaponMesh, VisualPoint, FVector::ZeroVector, false);
+	FRifleAimPose WorldPose = BuildPose(*Gun, CustomMesh, Gun->WeaponMesh, VisualPoint, FVector::ZeroVector, false);
 	FRifleAimPose FirstPose;
 	if (FirstPersonWeapon == Gun && FPS_Camera->IsActive() && AimState == EAimState::ADS)
-		FirstPose = BuildPose(FirstPersonBody, ViewModelWeapon, VisualPoint, Gun->GetWeaponData().SightTipLocation, true);
+	{
+		if (!bHasOpticalSight)
+		{
+			FirstPose = BuildPose(*Gun, FirstPersonBody, ViewModelWeapon, VisualPoint, Gun->GetWeaponData().SightTipLocation, true);
+		}
+		else if (FirstPersonOpticalEyeInHold)
+		{
+			const FTransform& Body = FirstPersonBody->GetComponentTransform();
+			FirstPose.Mesh = FirstPersonBody;
+			FirstPose.OpticalEyeInHold = FirstPersonOpticalEyeInHold;
+			FirstPose.Target = Body.InverseTransformPosition(FPS_Camera->GetComponentLocation());
+			FirstPose.ViewForward = Body.InverseTransformVectorNoScale(FPS_Camera->GetForwardVector());
+		}
+	}
 	FWriteScopeLock Lock(RiflePoseLock);
 	WorldRiflePose = WorldPose;
 	LocalRiflePose = FirstPose;

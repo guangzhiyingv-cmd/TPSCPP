@@ -20,10 +20,9 @@ void AProjectileWeapon::Fire(bool bPlay, const FVector& HitTarget)
 	if (!HasAuthority() || !bPlay) return;
 
 	APawn* InstigatorPawn = Cast<APawn>(GetOwner());
-	const USkeletalMeshSocket* MuzzleFlashScoket = GetWeaponMesh()->GetSocketByName(FName("MuzzleFlash"));
-	if (MuzzleFlashScoket)
+	FTransform SocketTransform;
+	if (GetMuzzleTransform(GetWeaponMesh(), RTS_World, SocketTransform))
 	{
-		FTransform SocketTransform = MuzzleFlashScoket->GetSocketTransform(GetWeaponMesh());
 		//From muzzle flash socket to hit location from TraceUnderCrosshairs
 		FVector ToTarget = HitTarget - SocketTransform.GetLocation();
 		FRotator TargetRotation = ToTarget.Rotation();

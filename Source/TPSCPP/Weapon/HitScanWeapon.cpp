@@ -57,10 +57,10 @@ FVector AHitScanWeapon::GetMuzzleLocation() const
 {
 	if (const USkeletalMeshComponent* Mesh = GetWeaponMesh())
 	{
-		if (const USkeletalMeshSocket* MuzzleSocket =
-			Mesh->GetSocketByName(FName("MuzzleFlash")))
+		FTransform Muzzle;
+		if (GetMuzzleTransform(Mesh, RTS_World, Muzzle))
 		{
-			return MuzzleSocket->GetSocketTransform(Mesh).GetLocation();
+			return Muzzle.GetLocation();
 		}
 
 		return Mesh->GetComponentLocation();

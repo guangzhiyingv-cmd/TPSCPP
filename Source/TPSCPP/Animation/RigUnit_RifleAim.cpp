@@ -34,16 +34,27 @@ FRigUnit_RifleAim_Execute()
 	FTransform Arm = Hierarchy->GetGlobalTransform(UpperArm);
 	FTransform Joint = Hierarchy->GetGlobalTransform(Elbow);
 	FTransform Hand = Hierarchy->GetGlobalTransform(Wrist);
-	const FTransform Muzzle = Pose.MuzzleInWrist * Hand;
-	const FVector Pivot = Pose.bUseSightPivot ? Hand.TransformPosition(Pose.SightInWrist) : Arm.GetLocation();
-	const FQuat Aim = AimAboutPivot(Muzzle, Pivot, Pose.Target);
-	const FVector WristGoal = Pivot + Aim.RotateVector(Hand.GetLocation() - Pivot);
-	const FVector ElbowGoal = Pivot + Aim.RotateVector(Joint.GetLocation() - Pivot);
+	FVector Pivot, TargetPivot;
+	FQuat Aim;
+	if (Pose.OpticalEyeInHold)
+	{
+		Pivot = Pose.OpticalEyeInHold->GetLocation();
+		TargetPivot = Pose.Target;
+		Aim = FQuat::FindBetweenNormals(Pose.OpticalEyeInHold->GetRotation().GetAxisX(), Pose.ViewForward);
+	}
+	else
+	{
+		Pivot = Pose.bUseSightPivot ? Hand.TransformPosition(Pose.SightInWrist) : Arm.GetLocation();
+		TargetPivot = Pivot;
+		Aim = AimAboutPivot(Pose.MuzzleInWrist * Hand, Pivot, Pose.Target);
+	}
+	const FVector WristGoal = TargetPivot + Aim.RotateVector(Hand.GetLocation() - Pivot);
+	const FVector ElbowGoal = TargetPivot + Aim.RotateVector(Joint.GetLocation() - Pivot);
 	const FQuat WristRotation = Aim * Hand.GetRotation();
 	AnimationCore::SolveTwoBoneIK(Arm, Joint, Hand, ElbowGoal, WristGoal, false, 1., 1.);
 	Hand.SetRotation(WristRotation);
 	// If the sight pivot puts the wrist beyond reach, finish aiming about the reachable wrist.
-	if (!Hand.GetLocation().Equals(WristGoal, 0.001))
+	if (!Pose.OpticalEyeInHold && !Hand.GetLocation().Equals(WristGoal, 0.001))
 	{
 		Hand.SetRotation(AimAboutPivot(Pose.MuzzleInWrist * Hand, Hand.GetLocation(), Pose.Target) * WristRotation);
 	}

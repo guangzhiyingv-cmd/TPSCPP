@@ -67,6 +67,8 @@ private:
 	UFUNCTION()
 	void OnRep_EquippedWeapon();
 
+	void AttachEquippedWeapon(USkeletalMeshComponent* CustomMesh) const;
+
 	void FireButtonPressed(bool bPressed);
 	bool bFireButtonPressed;
 	/** True after automatic fire continues from the first shot. */
