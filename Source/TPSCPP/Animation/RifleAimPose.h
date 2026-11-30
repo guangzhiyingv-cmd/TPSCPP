@@ -25,10 +25,11 @@ struct FRifleAimPose
 {
 	const USceneComponent* Mesh = nullptr;
 	FTransform MuzzleInWrist = FTransform::Identity;
-	FVector SightInWrist = FVector::ZeroVector;
 	FVector Target = FVector::ZeroVector;
-	bool bUseSightPivot = false;
+	bool bFirstPerson = false;
+	TOptional<FVector> LookPivotInWrist;
 	// The optical frame is sampled from the unmodified hold, so alignment preserves animated recoil.
 	TOptional<FTransform> OpticalEyeInHold;
 	FVector ViewForward = FVector::ForwardVector;
+	FQuat LookSway = FQuat::Identity;
 };

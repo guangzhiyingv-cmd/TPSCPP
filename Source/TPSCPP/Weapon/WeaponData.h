@@ -258,4 +258,8 @@ struct TPSCPP_API FWeaponData : public FTableRowBase
 	/** Optional world widget surface material. The SlateUI parameter receives the drawn reticle. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scope")
 	TObjectPtr<UMaterialInterface> ScopeReticleWorldMaterial;
+
+	/** Optional translucent surface drawn on the local optical aperture. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scope")
+	TObjectPtr<UMaterialInterface> ScopeShadowMaterial;
 };

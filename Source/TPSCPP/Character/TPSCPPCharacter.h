@@ -98,6 +98,9 @@ class ATPSCPPCharacter : public ACharacter, public IAbilitySystemInterface
 	FRifleAimPose WorldRiflePose;
 	FRifleAimPose LocalRiflePose;
 	TOptional<FTransform> FirstPersonOpticalEyeInHold;
+	FVector2D PendingADSLookInput = FVector2D::ZeroVector;
+	FVector2D ADSLookSway = FVector2D::ZeroVector;
+	FVector2D ADSLookSwayVelocity = FVector2D::ZeroVector;
 	bool bHasOpticalSight = false;
 	UPROPERTY(Replicated)
 	FRifleVisualTarget RifleVisualTarget;
@@ -120,7 +123,7 @@ class ATPSCPPCharacter : public ACharacter, public IAbilitySystemInterface
 	TOptional<FRifleDepthBlend> RifleDepthBlend;
 	FVector GetVisualRiflePoint(AWeapon* Gun, const FVector& Eye, const FVector& Surface);
 	void UpdateRifleAim();
-	void UpdateLocalRifleAim(const FMinimalViewInfo& View);
+	void UpdateLocalRifleAim(float DeltaTime, const FMinimalViewInfo& View);
 	TWeakObjectPtr<USkeletalMeshComponent> LateRifleMesh;
 	ETickingGroup PreviousRifleMeshTickGroup = TG_PrePhysics;
 	UFUNCTION(Server, Unreliable)
@@ -131,6 +134,7 @@ class ATPSCPPCharacter : public ACharacter, public IAbilitySystemInterface
 	void SetFirstPersonPose(float Alpha);
 	void FinishLocalADSView();
 	void PrepareWorldScopeReticle(AWeapon* Weapon);
+	void ConfigureScopeShadow(const AWeapon& Weapon);
 
 	UPROPERTY(Transient)
 	TObjectPtr<class UScopeReticleComponent> WorldScopeReticle;
@@ -647,6 +651,16 @@ protected:
 	/** Mouse/aim look sensitivity multiplier while aiming down sights. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat", meta = (ClampMin = 0.1, ClampMax = 5.0))
 	float ADSSensitivity = 0.5f;
+
+	/** Maximum visual yaw/pitch offset in degrees. */
+	UPROPERTY(EditDefaultsOnly, Category = "Combat|ADS Look Sway", meta = (ClampMin = 0.0))
+	FVector2D ADSLookSwayMaxAngle = FVector2D(0.7, 0.4);
+
+	UPROPERTY(EditDefaultsOnly, Category = "Combat|ADS Look Sway", meta = (ClampMin = 1.0, Units = "deg/s"))
+	float ADSLookSwayFullSpeed = 120.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Combat|ADS Look Sway", meta = (ClampMin = 0.005, Units = "s"))
+	float ADSLookSwaySmoothingTime = 0.04f;
 
 	/** ADS blend required before the scope reticle shows at all. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat", meta = (ClampMin = 0.f, ClampMax = 1.f))

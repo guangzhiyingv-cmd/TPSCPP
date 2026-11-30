@@ -10,12 +10,17 @@ class UScopeReticleComponent : public UWidgetComponent
 
 public:
     UScopeReticleComponent();
-    void SetAperturePlaneX(double InX) { AperturePlaneX = InX; }
+    void SetAperture(const FVector& Center, double Radius)
+    {
+        ApertureCenter = Center;
+        ApertureRadius = Radius;
+    }
     void AlignToViewCenter();
 
 protected:
     virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* TickFunction) override;
 
 private:
-    double AperturePlaneX = 0.0;
+    FVector ApertureCenter = FVector::ZeroVector;
+    double ApertureRadius = 0.0;
 };

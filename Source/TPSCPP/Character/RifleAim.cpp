@@ -6,8 +6,8 @@
 
 namespace
 {
-FRifleAimPose BuildPose(const AWeapon& Weapon, USkeletalMeshComponent* Body, USkeletalMeshComponent* Gun,
-	const FVector& Target, const FVector& Sight, bool bFirstPerson)
+FRifleAimPose BuildWorldPose(const AWeapon& Weapon, USkeletalMeshComponent* Body, USkeletalMeshComponent* Gun,
+	const FVector& Target)
 {
 	FRifleAimPose Pose;
 	FTransform Muzzle;
@@ -19,9 +19,7 @@ FRifleAimPose BuildPose(const AWeapon& Weapon, USkeletalMeshComponent* Body, USk
 		Body->GetSocketTransform(Gun->GetAttachSocketName(), RTS_ParentBoneSpace);
 	Pose.Mesh = Body;
 	Pose.MuzzleInWrist = Muzzle * GunInWrist;
-	Pose.SightInWrist = GunInWrist.TransformPosition(Sight);
 	Pose.Target = Body->GetComponentTransform().InverseTransformPosition(Target);
-	Pose.bUseSightPivot = bFirstPerson;
 	return Pose;
 }
 }
@@ -95,7 +93,7 @@ void ATPSCPPCharacter::UpdateRifleAim()
 	if (bAim && RifleVisualTarget.Weapon == Gun)
 	{
 		const FVector Point = GetVisualRiflePoint(Gun, RifleVisualTarget.Eye, RifleVisualTarget.Point);
-		Pose = BuildPose(*Gun, CustomMesh, Gun->WeaponMesh, Point, FVector::ZeroVector, false);
+		Pose = BuildWorldPose(*Gun, CustomMesh, Gun->WeaponMesh, Point);
 	}
 	else
 	{
@@ -105,8 +103,10 @@ void ATPSCPPCharacter::UpdateRifleAim()
 	WorldRiflePose = Pose;
 }
 
-void ATPSCPPCharacter::UpdateLocalRifleAim(const FMinimalViewInfo& View)
+void ATPSCPPCharacter::UpdateLocalRifleAim(float DeltaTime, const FMinimalViewInfo& View)
 {
+	const FVector2D LookInput = PendingADSLookInput;
+	PendingADSLookInput = FVector2D::ZeroVector;
 	AWeapon* Gun = Combat ? Combat->GetEquippedWeapon() : nullptr;
 	if (!Gun || !Gun->GetWeaponData().bUseRifleAimRig || IsReloading() || IsSprinting() || bEliminated) return;
 
@@ -126,22 +126,50 @@ void ATPSCPPCharacter::UpdateLocalRifleAim(const FMinimalViewInfo& View)
 		LastAimSendTime = Now;
 	}
 	const FVector VisualPoint = GetVisualRiflePoint(Gun, View.Location, Point);
-	FRifleAimPose WorldPose = BuildPose(*Gun, CustomMesh, Gun->WeaponMesh, VisualPoint, FVector::ZeroVector, false);
+	FRifleAimPose WorldPose = BuildWorldPose(*Gun, CustomMesh, Gun->WeaponMesh, VisualPoint);
 	FRifleAimPose FirstPose;
 	if (FirstPersonWeapon == Gun && FPS_Camera->IsActive() && AimState == EAimState::ADS)
 	{
+		const FTransform GunInWrist = ViewModelWeapon->GetRelativeTransform() *
+			FirstPersonBody->GetSocketTransform(ViewModelWeapon->GetAttachSocketName(), RTS_ParentBoneSpace);
+		FirstPose.Mesh = FirstPersonBody;
+		FirstPose.bFirstPerson = true;
 		if (!bHasOpticalSight)
 		{
-			FirstPose = BuildPose(*Gun, FirstPersonBody, ViewModelWeapon, VisualPoint, Gun->GetWeaponData().SightTipLocation, true);
+			FirstPose.LookPivotInWrist = GunInWrist.TransformPosition(Gun->GetWeaponData().SightTipLocation);
 		}
 		else if (FirstPersonOpticalEyeInHold)
 		{
 			const FTransform& Body = FirstPersonBody->GetComponentTransform();
-			FirstPose.Mesh = FirstPersonBody;
 			FirstPose.OpticalEyeInHold = FirstPersonOpticalEyeInHold;
 			FirstPose.Target = Body.InverseTransformPosition(FPS_Camera->GetComponentLocation());
 			FirstPose.ViewForward = Body.InverseTransformVectorNoScale(FPS_Camera->GetForwardVector());
+			FTransform Muzzle;
+			if (Gun->GetMuzzleTransform(ViewModelWeapon, RTS_Component, Muzzle))
+			{
+				FirstPose.LookPivotInWrist = GunInWrist.TransformPosition(Muzzle.GetLocation());
+			}
 		}
+	}
+	if (FirstPose.Mesh && DeltaTime > UE_SMALL_NUMBER)
+	{
+		const FVector2D Rate = LookInput / (DeltaTime * FMath::Max(1.f, ADSLookSwayFullSpeed));
+		// The pivot is forward of the visible rear of the gun. Turning toward the input
+		// swings the rear the opposite way in the viewport.
+		const FVector2D Goal(FMath::Clamp(Rate.X, -1.0, 1.0) * ADSLookSwayMaxAngle.X,
+			FMath::Clamp(Rate.Y, -1.0, 1.0) * ADSLookSwayMaxAngle.Y);
+
+		// Integrate the critically damped spring for the whole frame, including a slow frame.
+		const double Frequency = 2.0 / FMath::Max(0.005f, ADSLookSwaySmoothingTime);
+		const FVector2D Error = ADSLookSway - Goal;
+		const FVector2D Drift = (ADSLookSwayVelocity + Error * Frequency) * DeltaTime;
+		const double Decay = FMath::Exp(-Frequency * DeltaTime);
+		ADSLookSway = Goal + (Error + Drift) * Decay;
+		ADSLookSwayVelocity = (ADSLookSwayVelocity - Drift * Frequency) * Decay;
+
+		const FQuat ViewInMesh = FirstPose.Mesh->GetComponentTransform().InverseTransformRotation(View.Rotation.Quaternion());
+		const FQuat SwayInView = FRotator(ADSLookSway.Y, ADSLookSway.X, 0.0).Quaternion();
+		FirstPose.LookSway = ViewInMesh * SwayInView * ViewInMesh.Inverse();
 	}
 	FWriteScopeLock Lock(RiflePoseLock);
 	WorldRiflePose = WorldPose;

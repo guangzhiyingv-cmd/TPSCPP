@@ -15,6 +15,9 @@
 
 namespace
 {
+const FName OcularSocket(TEXT("ADS_Ocular"));
+const FName EyeSocket(TEXT("ADS_Eye"));
+
 USkeletalMeshComponent* CreateLocalMesh(ATPSCPPCharacter& Character, FName Name, USceneComponent& Parent)
 {
     auto* Mesh = NewObject<USkeletalMeshComponent>(&Character, Name);
@@ -114,8 +117,6 @@ void ATPSCPPCharacter::PrepareFirstPersonWeapon(AWeapon* Weapon)
     ViewModelWeapon->AttachToComponent(FirstPersonBody, FAttachmentTransformRules::SnapToTargetIncludingScale, FirstPersonGripSocket);
     ViewModelWeapon->SetRelativeTransform(Attachment);
     FirstPersonOpticalEyeInHold.Reset();
-    static const FName OcularSocket(TEXT("ADS_Ocular"));
-    static const FName EyeSocket(TEXT("ADS_Eye"));
     const auto* GunMesh = Weapon->GetWeaponMesh();
     const bool bOcular = GunMesh->DoesSocketExist(OcularSocket);
     const bool bEye = GunMesh->DoesSocketExist(EyeSocket);
@@ -152,6 +153,30 @@ bool ATPSCPPCharacter::IsShowingFirstPersonWeapon() const
     return IsLocallyControlled() && ViewModelWeapon->IsVisible();
 }
 
+void ATPSCPPCharacter::ConfigureScopeShadow(const AWeapon& Weapon)
+{
+    UMaterialInterface* Material = Weapon.GetWeaponData().ScopeShadowMaterial;
+    const USkeletalMesh* Aperture = ScopeMask->GetSkeletalMeshAsset();
+    if (Material && Aperture && !ViewModelWeapon->DoesSocketExist(EyeSocket))
+    {
+        UE_LOG(LogTPSCPP, Warning, TEXT("%s: scope shadow requires ADS_Eye."), *Weapon.GetName());
+        Material = nullptr;
+    }
+
+    ScopeMask->SetOnlyOwnerSee(true);
+    ScopeMask->SetRenderInMainPass(Material && Aperture);
+    ScopeMask->SetMaterial(0, Material);
+    if (!Material || !Aperture) return;
+
+    const FBoxSphereBounds Bounds = Aperture->GetBounds();
+    const FVector IdealEye = ScopeMask->GetComponentTransform().InverseTransformPosition(
+        ViewModelWeapon->GetSocketLocation(EyeSocket));
+    // Material primitive data: aperture center/radius in 0..3, calibrated eye in 4..6.
+    ScopeMask->SetCustomPrimitiveDataVector4(0, FVector4(Bounds.Origin, FMath::Min(Bounds.BoxExtent.Y, Bounds.BoxExtent.Z)));
+    ScopeMask->SetCustomPrimitiveDataVector3(4, IdealEye);
+    ScopeMask->SetTranslucentSortPriority(WorldScopeReticle ? WorldScopeReticle->TranslucencySortPriority + 1 : 1);
+}
+
 void ATPSCPPCharacter::PrepareWorldScopeReticle(AWeapon* Weapon)
 {
     USkeletalMesh* Aperture = ScopeMask ? ScopeMask->GetSkeletalMeshAsset() : nullptr;
@@ -180,12 +205,14 @@ void ATPSCPPCharacter::PrepareWorldScopeReticle(AWeapon* Weapon)
     }
 
     const FBoxSphereBounds Bounds = Aperture->GetBounds();
-    const double Width = 2.0 * FMath::Min(Bounds.BoxExtent.Y, Bounds.BoxExtent.Z) * ScopeReticleDiameterFraction;
+    const double Radius = FMath::Min(Bounds.BoxExtent.Y, Bounds.BoxExtent.Z);
+    const double Width = 2.0 * Radius * ScopeReticleDiameterFraction;
     const int32 Resolution = FMath::Max(Texture->GetSizeX(), Texture->GetSizeY());
     WorldScopeReticle->SetMaterial(0, Weapon->GetWeaponData().ScopeReticleWorldMaterial);
     WorldScopeReticleImage->SetBrushFromTexture(Texture);
     WorldScopeReticle->SetDrawSize(FVector2D(Resolution, Resolution));
-    WorldScopeReticle->SetAperturePlaneX(Bounds.Origin.X);
+    WorldScopeReticle->SetAperture(Bounds.Origin, Radius);
+    if (FirstPersonWeapon == Weapon) WorldScopeReticle->AddTickPrerequisiteComponent(FirstPersonBody);
     WorldScopeReticle->SetRelativeRotation(FRotator(0.f, 180.f, 0.f));
     WorldScopeReticle->SetRelativeScale3D(FVector(Width / Resolution));
     WorldScopeReticle->RequestRenderUpdate();

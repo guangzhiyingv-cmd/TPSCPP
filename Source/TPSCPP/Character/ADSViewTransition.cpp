@@ -43,5 +43,5 @@ void ATPSCPPCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 		FPS_Camera->SetWorldLocation(GetActorLocation() + ViewYaw.RotateVector(ADSEyePlacement->OffsetInViewYaw));
 	}
 	Super::CalcCamera(DeltaTime, OutResult);
-	if (IsLocallyControlled()) UpdateLocalRifleAim(OutResult);
+	if (IsLocallyControlled()) UpdateLocalRifleAim(DeltaTime, OutResult);
 }

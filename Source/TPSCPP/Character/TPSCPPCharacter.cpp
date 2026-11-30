@@ -505,8 +505,16 @@ void ATPSCPPCharacter::DoLook(float Yaw, float Pitch)
 			}
 		}
 
+		const APlayerController* LocalPlayer = IsLocallyControlled() && FPS_Camera->IsActive()
+			? Cast<APlayerController>(GetController()) : nullptr;
+		const FRotator Before = LocalPlayer ? LocalPlayer->RotationInput : FRotator::ZeroRotator;
 		AddControllerYawInput(Yaw * Sensitivity);
 		AddControllerPitchInput(Pitch * Sensitivity);
+		if (LocalPlayer)
+		{
+			const FRotator Added = LocalPlayer->RotationInput - Before;
+			PendingADSLookInput += FVector2D(Added.Yaw, Added.Pitch);
+		}
 	}
 }
 
@@ -1052,6 +1060,7 @@ void ATPSCPPCharacter::DoADSEnd()
 void ATPSCPPCharacter::FinishLocalADSView()
 {
 	FPS_Camera->SetActive(false);
+	PendingADSLookInput = ADSLookSway = ADSLookSwayVelocity = FVector2D::ZeroVector;
 	if (ADSEyePlacement.IsSet())
 	{
 		FPS_Camera->SetRelativeLocation(ADSEyePlacement->RelativeLocation);
@@ -1180,7 +1189,8 @@ void ATPSCPPCharacter::CameraTimelineFinished()
 						? ViewModelWeapon
 						: nullptr);
 
-				ScopeMask->SetVisibility(!Weapon->ScopeMaskMesh.IsNull());
+				ConfigureScopeShadow(*Weapon);
+				ScopeMask->SetVisibility(MaskMesh != nullptr);
 			}
 
 			PrepareWorldScopeReticle(Weapon);

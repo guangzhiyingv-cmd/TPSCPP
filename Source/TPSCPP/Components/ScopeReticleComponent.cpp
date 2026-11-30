@@ -3,6 +3,7 @@
 #include "Engine/LocalPlayer.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "SceneView.h"
 
 UScopeReticleComponent::UScopeReticleComponent()
@@ -39,6 +40,16 @@ void UScopeReticleComponent::AlignToViewCenter()
     const FVector Eye = Plane.InverseTransformPosition(Origin);
     const FVector Ray = Plane.InverseTransformVector(Direction);
     if (Ray.X <= UE_SMALL_NUMBER) return;
-    const double Distance = (AperturePlaneX - Eye.X) / Ray.X;
+    const double Distance = (ApertureCenter.X - Eye.X) / Ray.X;
     SetWorldLocation(Plane.TransformPosition(Eye + Distance * Ray));
+
+    if (UMaterialInstanceDynamic* Material = GetMaterialInstance())
+    {
+        const FVector CenterInWidget = GetComponentTransform().InverseTransformPosition(Plane.TransformPosition(ApertureCenter));
+        const FVector2D Size = GetDrawSize();
+        // The widget quad maps UV to its local -Y and -Z axes.
+        const FVector2D CenterUV = GetPivot() - FVector2D(CenterInWidget.Y, CenterInWidget.Z) / Size;
+        const double RadiusUV = ApertureRadius / (GetRelativeScale3D().Y * Size.X);
+        Material->SetVectorParameterValue(TEXT("ApertureClip"), FLinearColor(CenterUV.X, CenterUV.Y, RadiusUV, 0.f));
+    }
 }

@@ -31,30 +31,42 @@ FRigUnit_RifleAim_Execute()
 	{
 		return;
 	}
+	const bool bSway = Pose.LookPivotInWrist.IsSet() && !Pose.LookSway.Equals(FQuat::Identity, UE_SMALL_NUMBER);
+	if (Pose.bFirstPerson && !Pose.OpticalEyeInHold && !bSway)
+	{
+		return;
+	}
 	FTransform Arm = Hierarchy->GetGlobalTransform(UpperArm);
 	FTransform Joint = Hierarchy->GetGlobalTransform(Elbow);
 	FTransform Hand = Hierarchy->GetGlobalTransform(Wrist);
-	FVector Pivot, TargetPivot;
-	FQuat Aim;
+	FVector Pivot = Arm.GetLocation();
+	FVector TargetPivot = Pivot;
+	FQuat Aim = FQuat::Identity;
 	if (Pose.OpticalEyeInHold)
 	{
 		Pivot = Pose.OpticalEyeInHold->GetLocation();
 		TargetPivot = Pose.Target;
 		Aim = FQuat::FindBetweenNormals(Pose.OpticalEyeInHold->GetRotation().GetAxisX(), Pose.ViewForward);
 	}
-	else
+	else if (!Pose.bFirstPerson)
 	{
-		Pivot = Pose.bUseSightPivot ? Hand.TransformPosition(Pose.SightInWrist) : Arm.GetLocation();
-		TargetPivot = Pivot;
 		Aim = AimAboutPivot(Pose.MuzzleInWrist * Hand, Pivot, Pose.Target);
 	}
+
+	if (bSway)
+	{
+		// Locate the muzzle or front sight after optical alignment, then rotate about that point.
+		const FVector LookPivot = TargetPivot + Aim.RotateVector(Hand.TransformPosition(*Pose.LookPivotInWrist) - Pivot);
+		TargetPivot = LookPivot + Pose.LookSway.RotateVector(TargetPivot - LookPivot);
+		Aim = Pose.LookSway * Aim;
+	}
+
 	const FVector WristGoal = TargetPivot + Aim.RotateVector(Hand.GetLocation() - Pivot);
 	const FVector ElbowGoal = TargetPivot + Aim.RotateVector(Joint.GetLocation() - Pivot);
 	const FQuat WristRotation = Aim * Hand.GetRotation();
 	AnimationCore::SolveTwoBoneIK(Arm, Joint, Hand, ElbowGoal, WristGoal, false, 1., 1.);
 	Hand.SetRotation(WristRotation);
-	// If the sight pivot puts the wrist beyond reach, finish aiming about the reachable wrist.
-	if (!Pose.OpticalEyeInHold && !Hand.GetLocation().Equals(WristGoal, 0.001))
+	if (!Pose.bFirstPerson && !Hand.GetLocation().Equals(WristGoal, 0.001))
 	{
 		Hand.SetRotation(AimAboutPivot(Pose.MuzzleInWrist * Hand, Hand.GetLocation(), Pose.Target) * WristRotation);
 	}
