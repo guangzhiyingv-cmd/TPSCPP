@@ -35,6 +35,10 @@ struct FFirstPersonWeaponPoses
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	TObjectPtr<UAnimSequence> FireAdditive;
 
+	/** Scales the playback duration of the first-person firing pose. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (ClampMin = "0.01"))
+	float FireDurationScale = 1.f;
+
 	/** Weapon placement relative to the visible character's grip socket. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	FTransform GripOffset;

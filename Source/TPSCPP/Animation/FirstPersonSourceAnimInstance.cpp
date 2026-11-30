@@ -24,7 +24,7 @@ struct FFirstPersonSourceProxy : public FAnimInstanceProxy
         ShotTime = Anim.FireTime;
         if (Fire && ShotTime >= 0.f)
         {
-            Anim.FireTime += DeltaSeconds;
+            Anim.FireTime += DeltaSeconds / FMath::Max(0.01f, Anim.Poses.FireDurationScale);
             if (Anim.FireTime > Fire->GetPlayLength()) Anim.FireTime = -1.f;
         }
     }

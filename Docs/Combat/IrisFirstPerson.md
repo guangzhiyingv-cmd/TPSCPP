@@ -113,7 +113,7 @@ GameLevel 双人监听 PIE 固定 60 Hz，相同输入下，主机和客户端�
 
 ### 98k 开火的水平与垂直后坐
 
-`DT_Weapons → BP_SniperRifle → FirstPersonPoses → FireAdditive` 引用 [FP_Sniper_Fire](../../Content/Characters/Heroes/Mannequin/Animations/FirstPerson/FP_Sniper_Fire.uasset)。水平和垂直分别以最初的步枪开火动作为 1 倍，在第一人称相机的左右轴和上下轴上调到 1.5 倍和 2.5 倍。沿用此前试调的前后抽动量。幅度已写入动作轨道，基准姿势为 `FP_Rifle_Pose` 第 0 帧。动画为 60 Hz、21 个采样点，首尾间隔约 0.33 秒。
+`DT_Weapons → BP_SniperRifle → FirstPersonPoses → FireAdditive` 引用 [FP_Sniper_Fire](../../Content/Characters/Heroes/Mannequin/Animations/FirstPerson/FP_Sniper_Fire.uasset)。水平和垂直分别以最初的步枪开火动作为 1 倍，在第一人称相机的左右轴和上下轴上调到 1.5 倍和 2.5 倍。沿用此前试调的前后抽动量。幅度已写入动作轨道，基准姿势为 `FP_Rifle_Pose` 第 0 帧。源动画为 60 Hz、21 个采样点，首尾间隔约 0.33 秒。98k 的武器行将 `FirstPersonPoses.FireDurationScale` 设为 1.5，本地 ADS 开火的播放时长约为 0.50 秒。此倍率从该武器行读取，其他枪械默认使用原速。
 
 GameLevel 主机和客户端分别在持稳 ADS 下开一枪，逐帧采样枪口插槽相对相机的位置，以开火前一帧为零点。两端均测得横向最大偏移从 0.682 cm 增至 1.025 cm，竖向从 1.527 cm 增至 3.819 cm。峰值仰角从 1.21° 增至 3.04°，出现在同一帧，结束时枪口回到原持稳位置。服务器两次均扣一发弹，对端播放原第三人称开火动作。[玩家视角的峰值帧](SniperFireRecoil.jpg)
 
