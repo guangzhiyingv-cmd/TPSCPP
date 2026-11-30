@@ -268,9 +268,6 @@ void ATPSCPPCharacter::PostInitializeComponents()
 		ADSProgress.BindUFunction(this, FName("ADSWeaponTimelineUpdate"));
 		ADSTimeline->AddInterpFloat(ADSWeaponCurveFloat, ADSProgress);
 		ADSTimeline->SetLooping(false);
-		FOnTimelineEvent Finished;
-		Finished.BindUFunction(this, GET_FUNCTION_NAME_CHECKED(ATPSCPPCharacter, FinishADSWeaponTimeline));
-		ADSTimeline->SetTimelineFinishedFunc(Finished);
 	}
 
 	if (ADSRecoilCurve && ADSRecoilTimeline)
@@ -739,11 +736,9 @@ void ATPSCPPCharacter::SyncAimStateTags()
 	// Sprinting has the lower priority: cancel it before switching the aim state.
 	DoSprintEnd();
 
-	if (bLoweringFirstPerson) FinishLocalADSView();
 	AimState = EAimState::Shoulder;
 	Combat->AimSpreadReduction = Combat->GetEquippedWeapon()->ShoulderAimSpreadReduction;
 	SyncAimStateTags();
-	bInstantFOVRecovery = false;
 	SetMovementFacing(false);
 	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed * 0.5f;
 	CameraTimeline->SetPlayRate(1.f);
@@ -794,15 +789,10 @@ void ATPSCPPCharacter::DoADSStart()
 	DoSprintEnd();
 
 	CameraTimeline->SetPlayRate(2.f);
-	if (IsLocallyControlled())
-	{
-		BeginADSViewBlend();
-	}
 	AimState = EAimState::ADS;
 	SyncAimStateTags();
 	bPendingADS = true;
 	if (IsLocallyControlled()) PrepareFirstPersonWeapon(Combat->GetEquippedWeapon());
-	bInstantFOVRecovery = false;
 	SetMovementFacing(false);
 	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed * 0.5f;
 
@@ -879,8 +869,6 @@ void ATPSCPPCharacter::TryReload()
 	{
 		DoADSEnd();
 	}
-
-	if (bLoweringFirstPerson) FinishLocalADSView();
 
 	// Predict the reload so the owner sees it immediately. The server's replicated reload state (or
 	// the refusal notification) ends the prediction.
@@ -1042,16 +1030,7 @@ void ATPSCPPCharacter::DoADSEnd()
 	bPendingADS = false;
 	if (IsLocallyControlled())
 	{
-		if (FirstPersonWeapon && FPS_Camera->IsActive() && ADSTimeline->GetPlaybackPosition() > 0.f && !bEliminated)
-		{
-			bLoweringFirstPerson = true;
-			bUseLowerClip = !ADSTimeline->IsPlaying() || ADSTimeline->GetPlaybackPosition() >= ADSTimeline->GetTimelineLength() - KINDA_SMALL_NUMBER;
-			ADSTimeline->Reverse();
-		}
-		else
-		{
-			FinishLocalADSView();
-		}
+		FinishLocalADSView();
 	}
 
 	if (HasEquippedWeapon())
@@ -1071,9 +1050,12 @@ void ATPSCPPCharacter::DoADSEnd()
 
 void ATPSCPPCharacter::FinishLocalADSView()
 {
-	EndADSViewBlend();
-	bLoweringFirstPerson = false;
 	FPS_Camera->SetActive(false);
+	if (ADSEyePlacement.IsSet())
+	{
+		FPS_Camera->SetRelativeLocation(ADSEyePlacement->RelativeLocation);
+		ADSEyePlacement.Reset();
+	}
 	FollowCamera->SetActive(true);
 
 	if (USkeletalMeshComponent* CustomMeshComponent = GetCustomMesh())
@@ -1110,11 +1092,6 @@ void ATPSCPPCharacter::FinishLocalADSView()
 		ADSRecoilTimeline->Stop();
 	}
 
-	// Leaving ADS restores the normal FOV immediately; only the arm length and socket offset
-	// blend back, so the reverse timeline must not blend the FOV.
-	bInstantFOVRecovery = true;
-	FollowCamera->SetFieldOfView(NormalFOV);
-
 	CameraTimeline->SetPlayRate(2.f);
 	CameraTimeline->Reverse();
 }
@@ -1123,13 +1100,6 @@ void ATPSCPPCharacter::CameraTimelineUpdate(float Value)
 {
 	CameraBoom->TargetArmLength = FMath::Lerp(NormalArmLength, AimingArmLength, Value);
 	CameraBoom->SocketOffset = FMath::Lerp(NormalSocketOffset, AimingSocketOffset, Value);
-
-	// Leaving ADS snaps the FOV back, so the reverse transition keeps it at the normal value.
-	if (bInstantFOVRecovery)
-	{
-		FollowCamera->SetFieldOfView(NormalFOV);
-		return;
-	}
 
 	// The camera timeline only blends to the shoulder FOV; the ADS zoom is driven by ADSTimeline.
 	FollowCamera->SetFieldOfView(FMath::Lerp(NormalFOV, AimingFOV, Value));
@@ -1140,6 +1110,7 @@ void ATPSCPPCharacter::CameraTimelineFinished()
 	if (AimState == EAimState::ADS && bPendingADS && IsLocallyControlled())
 	{
 		bPendingADS = false;
+		AlignAimAtADSCameraCut();
 		FollowCamera->SetActive(false);
 		FPS_Camera->SetActive(true);
 		if (USkeletalMeshComponent* CustomMeshComponent = GetCustomMesh())
@@ -1353,7 +1324,7 @@ void ATPSCPPCharacter::UpdateRecoilReturn(float DeltaTime)
 
 void ATPSCPPCharacter::PlayADSRecoil(float PlayRate)
 {
-	if (!IsLocallyControlled() || (AimState != EAimState::ADS && !bLoweringFirstPerson)) return;
+	if (!IsLocallyControlled() || AimState != EAimState::ADS) return;
 
 	if (FirstPersonWeapon)
 	{

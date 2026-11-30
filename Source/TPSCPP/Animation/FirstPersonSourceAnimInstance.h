@@ -12,7 +12,7 @@ class UFirstPersonSourceAnimInstance : public UAnimInstance
 
 public:
     void Configure(const FFirstPersonWeaponPoses& InPoses);
-    void SetAimProgress(float Value, bool bLower);
+    void SetAimProgress(float Value);
     void TriggerFire();
 
 protected:
@@ -27,5 +27,4 @@ private:
 
     float Progress = 0.f;
     float FireTime = -1.f;
-    bool bUseLower = false;
 };

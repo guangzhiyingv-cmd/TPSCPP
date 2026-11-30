@@ -42,7 +42,7 @@ void ATPSCPPCharacter::PrepareFirstPersonWeapon(AWeapon* Weapon)
     if (!Weapon || !FirstPersonBodyClass || !CustomMesh) return;
     const auto& Poses = Weapon->GetWeaponData().FirstPersonPoses;
     if (!Poses.Raise) return;
-    if (!Poses.Hold || !Poses.Lower || !Poses.FireAdditive || !Poses.FireAdditive->IsValidAdditive())
+    if (!Poses.Hold || !Poses.FireAdditive || !Poses.FireAdditive->IsValidAdditive())
     {
         UE_LOG(LogTPSCPP, Error, TEXT("Incomplete first-person poses for %s"), *Weapon->GetName());
         return;
@@ -98,7 +98,7 @@ void ATPSCPPCharacter::PrepareFirstPersonWeapon(AWeapon* Weapon)
         * Attachment * FirstPersonBody->GetSocketTransform(FirstPersonGripSocket, RTS_ParentBoneSpace);
     BodyAnim->SetLeftHandGrip(Grip, true);
     SourceAnim->Configure(Poses);
-    SourceAnim->SetAimProgress(1.f, false);
+    SourceAnim->SetAimProgress(1.f);
     EvaluateLocalPose(*FirstPersonSource);
     EvaluateLocalPose(*FirstPersonBody);
 
@@ -109,7 +109,6 @@ void ATPSCPPCharacter::PrepareFirstPersonWeapon(AWeapon* Weapon)
     const FTransform SightAligned(FPSWeaponRelativeRotation, Weapon->FPSWeaponRelativeLocation, Poses.GripOffset.GetScale3D());
     FirstPersonSource->SetRelativeTransform(HoldInSource.Inverse() * SightAligned);
     FirstPersonWeapon = Weapon;
-    bUseLowerClip = false;
     SetFirstPersonPose(0.f);
     EvaluateLocalPose(*FirstPersonSource);
     EvaluateLocalPose(*FirstPersonBody);
@@ -124,14 +123,14 @@ void ATPSCPPCharacter::OnEquippedWeaponChanged()
 {
     if (!FirstPersonWeapon || FirstPersonWeapon == Combat->GetEquippedWeapon()) return;
     if (AimState == EAimState::ADS) DoADSEnd();
-    FinishLocalADSView();
+    else FinishLocalADSView();
 }
 
 void ATPSCPPCharacter::SetFirstPersonPose(float Alpha)
 {
     if (auto* Anim = Cast<UFirstPersonSourceAnimInstance>(FirstPersonSource->GetAnimInstance()))
     {
-        Anim->SetAimProgress(Alpha, bLoweringFirstPerson && bUseLowerClip);
+        Anim->SetAimProgress(Alpha);
     }
 }
 
@@ -148,10 +147,4 @@ void ATPSCPPCharacter::ReleaseFirstPersonWeapon()
         LocalRiflePose = {};
     }
     FirstPersonWeapon = nullptr;
-    bUseLowerClip = false;
-}
-
-void ATPSCPPCharacter::FinishADSWeaponTimeline()
-{
-    if (bLoweringFirstPerson) FinishLocalADSView();
 }

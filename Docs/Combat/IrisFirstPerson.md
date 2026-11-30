@@ -2,7 +2,7 @@
 
 ## 玩家视角
 
-首版接入突击步枪。短按右键进入 ADS 后，玩家看到 Iris 自己的手、袖子和步枪。右手在举枪、持稳、退镜和开火时持续握住枪柄，左手跟随护木。抬枪途中开火从当前姿势叠加后坐。换弹按现有交互退出 ADS。主机和客户端操作时遵循同一表现规则。
+首版接入突击步枪。短按右键进入 ADS 后，玩家看到 Iris 自己的手、袖子和步枪。右手在举枪、持稳和开火时持续握住枪柄，左手跟随护木。抬枪途中开火从当前姿势叠加后坐。换弹按现有交互退出 ADS。主机和客户端操作时遵循同一表现规则。
 
 ## 网格与动作
 
@@ -50,17 +50,17 @@
 
 ## 输入、切换与开火
 
-沿用 0.20 秒右键手势。开镜时提前准备第一人称姿势，显示第一人称的帧同时隐藏世界角色的本地外观。举枪进度使用本地 ADS 时间线；完整退镜使用退镜动作，中途退出从当前举枪进度收回。开火叠加手臂后坐，枪械自身播放机械动作。复用已有预测与服务器接受射击的表现入口，弹道由世界枪口出发。其他玩家只看到世界持枪姿势。
+沿用 0.20 秒右键手势。开镜时提前准备第一人称姿势，显示第一人称的帧同时隐藏世界角色的本地外观。举枪进度使用本地 ADS 时间线。退出 ADS 时立即交回第三人称，由第三人称时间轴倒放回腰射。开火叠加手臂后坐，枪械自身播放机械动作。复用已有预测与服务器接受射击的表现入口，弹道由世界枪口出发。其他玩家只看到世界持枪姿势。
 
 ## 接线与调参
 
 - `BP_ThirdPersonCharacter` 的 `FirstPersonBodyClass` 指向 `ABP_Iris_FirstPerson`，`FirstPersonHiddenBones` 使用 `Neck`。该蓝图从所挂的 Manny 读取姿势，通过 `RTG_iris1` 重定向，然后用现有手部 Control Rig 修正左手。[Iris 第一人称动画蓝图](../../Content/Characters/Iris/ABP_Iris_FirstPerson.uasset)
-- 在 `DT_Weapons` 的 `BP_Assault_Rifle` 行配置 `FirstPersonPoses` 的 Raise、Hold、Lower、FireAdditive。四段共用项目人形骨架，FireAdditive 的基准是 Hold 第 0 帧。当前步枪 ADS 时间线播放率为 0.60，动作按时间线的归一化时间采样，镜头和镜片仍使用曲线值。[武器表](../../Content/Data/DT_Weapons.uasset) · [动作资源](../../Content/Characters/Heroes/Mannequin/Animations/FirstPerson/)
+- 在 `DT_Weapons` 的 `BP_Assault_Rifle` 行配置 `FirstPersonPoses` 的 Raise、Hold、FireAdditive。Lower 保留为素材，当前退镜直接显示第三人称。三段在用动作共用项目人形骨架，FireAdditive 的基准是 Hold 第 0 帧。当前步枪 ADS 时间线播放率为 0.60，动作按时间线的归一化时间采样，镜头和镜片仍使用曲线值。[武器表](../../Content/Data/DT_Weapons.uasset) · [动作资源](../../Content/Characters/Heroes/Mannequin/Animations/FirstPerson/)
 - `GripOffset` 调整枪柄相对右手的握姿。`FPSWeaponRelativeLocation` 调整稳态枪模相对眼位的目标位置。当前步枪为 (30, 0, −19.6778) cm，依据实际步枪准星柱顶调校。进入 ADS 前先求持稳姿势，按这个目标对齐整套网格，再回到举枪起始姿势。计算时补偿右手挂点自身的缩放。[本地网格、握点与校准](../../Source/TPSCPP/Character/FirstPersonPresentation.cpp) · [源姿势采样与后坐叠加](../../Source/TPSCPP/Animation/FirstPersonSourceAnimInstance.cpp)
 
 ## 游戏内验收
 
-GameLevel 双人监听 PIE 固定 60 Hz。主机和客户端轮流操作，在抬枪途中和稳定后各开一枪，随后检查完整退镜、提前退出、ADS 中换弹和狙击镜。[客户端原速视频，149 帧](IrisFirstPersonRifle.mp4)
+以下录像记录早期第一人称退镜动画版本。GameLevel 双人监听 PIE 固定 60 Hz，主机和客户端分别在抬枪途中和持稳后开火，并验证换弹和狙击镜。[客户端原速视频，149 帧](IrisFirstPersonRifle.mp4)
 
 | 检查 | 两端观察结果 |
 | --- | --- |

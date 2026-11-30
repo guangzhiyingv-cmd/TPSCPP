@@ -84,20 +84,14 @@ class ATPSCPPCharacter : public ACharacter, public IAbilitySystemInterface
 	UPROPERTY(Transient)
 	TObjectPtr<AWeapon> FirstPersonWeapon;
 
-	// Local optical handoff. The eye offset decays; controller input stays live.
-	struct FADSViewBlend
+	// Keep the off-center eye with the view while the capsule catches up to the new yaw.
+	struct FADSEyePlacement
 	{
-		FVector EyeRelativeLocation;
-		FVector StartOffset;
-		FVector AimPoint;
-		FRotator LastAimDirection;
-		double StartTime;
-		float Duration;
-		bool bHasAimPoint;
+		FVector RelativeLocation;
+		FVector OffsetInViewYaw;
 	};
-	TOptional<FADSViewBlend> ADSViewBlend;
-	void BeginADSViewBlend();
-	void EndADSViewBlend();
+	TOptional<FADSEyePlacement> ADSEyePlacement;
+	void AlignAimAtADSCameraCut();
 	virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
 
 	mutable FRWLock RiflePoseLock;
@@ -127,18 +121,13 @@ class ATPSCPPCharacter : public ACharacter, public IAbilitySystemInterface
 	void UpdateLocalRifleAim(const FMinimalViewInfo& View);
 	TWeakObjectPtr<USkeletalMeshComponent> LateRifleMesh;
 	ETickingGroup PreviousRifleMeshTickGroup = TG_PrePhysics;
-	void ApplyADSViewBlend(FMinimalViewInfo& OutResult);
 	UFUNCTION(Server, Unreliable)
 	void ServerUpdateRifleTarget(const FRifleVisualTarget& Sample);
 
-	bool bLoweringFirstPerson = false;
-	bool bUseLowerClip = false;
 	void PrepareFirstPersonWeapon(AWeapon* Weapon);
 	void ReleaseFirstPersonWeapon();
 	void SetFirstPersonPose(float Alpha);
 	void FinishLocalADSView();
-	UFUNCTION()
-	void FinishADSWeaponTimeline();
 
 	/** Mask drawn only to CustomDepth while aiming: it marks the scope area the post process magnifies. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
@@ -698,9 +687,6 @@ protected:
 	/** Pending ADS camera sequence flag: shoulder animation first, then switch to FPS camera. */
 	UPROPERTY()
 	bool bPendingADS = false;
-
-	/** True while leaving ADS: the FOV stays at the normal value instead of blending with the camera timeline. */
-	bool bInstantFOVRecovery = false;
 
 	/** True once the scope reticle has been shown, so repeated shows do not touch the widget. */
 	bool bScopeReticleVisible = false;

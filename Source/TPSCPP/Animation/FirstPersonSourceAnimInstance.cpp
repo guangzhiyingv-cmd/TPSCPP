@@ -13,13 +13,12 @@ struct FFirstPersonSourceProxy : public FAnimInstanceProxy
         FAnimInstanceProxy::PreUpdate(Instance, DeltaSeconds);
         auto& Anim = *CastChecked<UFirstPersonSourceAnimInstance>(Instance);
         const float Alpha = Anim.Progress;
-        Base = Anim.bUseLower ? Anim.Poses.Lower : Anim.Poses.Raise;
+        Base = Anim.Poses.Raise;
         if (Alpha >= 1.f) Base = Anim.Poses.Hold;
         BaseTime = 0.f;
         if (Base && Alpha < 1.f)
         {
-            const float Phase = Anim.bUseLower ? 1.f - Alpha : Alpha;
-            BaseTime = Phase * Base->GetPlayLength();
+            BaseTime = Alpha * Base->GetPlayLength();
         }
         Fire = Anim.Poses.FireAdditive;
         ShotTime = Anim.FireTime;
@@ -70,10 +69,9 @@ void UFirstPersonSourceAnimInstance::Configure(const FFirstPersonWeaponPoses& In
     FireTime = -1.f;
 }
 
-void UFirstPersonSourceAnimInstance::SetAimProgress(float Value, bool bLower)
+void UFirstPersonSourceAnimInstance::SetAimProgress(float Value)
 {
     Progress = FMath::Clamp(Value, 0.f, 1.f);
-    bUseLower = bLower;
 }
 
 void UFirstPersonSourceAnimInstance::TriggerFire()
