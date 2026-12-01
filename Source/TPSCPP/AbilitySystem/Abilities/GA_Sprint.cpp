@@ -16,6 +16,7 @@ UGA_Sprint::UGA_Sprint()
 	ActivationBlockedTags.AddTag(TPSCPPGameplayTags::State_ADS);
 	ActivationBlockedTags.AddTag(TPSCPPGameplayTags::State_ShoulderAim);
 	ActivationBlockedTags.AddTag(TPSCPPGameplayTags::State_Reloading);
+	ActivationBlockedTags.AddTag(TPSCPPGameplayTags::State_Crouching);
 }
 
 void UGA_Sprint::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)

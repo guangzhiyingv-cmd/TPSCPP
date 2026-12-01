@@ -26,6 +26,7 @@ namespace TPSCPPGameplayTags
 
 	/** Loose tag set while the character is sprinting. */
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Sprint);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Crouching);
 
 	/** Loose tag set while the character is aiming down sights. */
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_ADS);

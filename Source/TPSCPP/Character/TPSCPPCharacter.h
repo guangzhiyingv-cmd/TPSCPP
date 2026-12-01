@@ -198,6 +198,19 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Input")
 	UInputAction* EquipAction;
 
+	UPROPERTY(EditDefaultsOnly, Category="Input")
+	UInputAction* CrouchAction;
+
+	bool bSprintAfterStanding = false;
+	float CrouchCameraOffset = 0.f;
+	UPROPERTY(EditDefaultsOnly, Category="Camera|Crouch", meta=(ClampMin="0", Units="s"))
+	float CrouchCameraBlendTime = .18f;
+	void ToggleGroundCrouch();
+	void UpdateCrouchPresentation(float DeltaTime);
+	void AddCrouchCameraOffset(float Delta);
+	virtual void OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
+	virtual void OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
+
 	/** Sprint Input Action */
 	UPROPERTY(EditAnywhere, Category="Input")
 	UInputAction* SprintAction;

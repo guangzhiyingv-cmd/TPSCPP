@@ -55,7 +55,7 @@ void UTPSCPPAnimInstance::UpdateTurnaround(const ATPSCPPCharacter* Character, fl
 {
 	const UCharacterMovementComponent* Move = Character ? Character->GetCharacterMovement() : nullptr;
 	bCameraFacingLocomotion = Move && !Move->bOrientRotationToMovement;
-	const bool bEligible = Move && Move->IsMovingOnGround() && !bCameraFacingLocomotion;
+	const bool bEligible = Move && Move->IsMovingOnGround() && !Character->bIsCrouched && !bCameraFacingLocomotion;
 	UTurnaroundAnimLayer* Layer = Cast<UTurnaroundAnimLayer>(GetLinkedAnimLayerInstanceByGroup(TEXT("ItemAnimLayers")));
 	const USkeletalMeshComponent* Mesh = GetSkelMeshComponent();
 	if (PlayingLayer.Get() != Layer)

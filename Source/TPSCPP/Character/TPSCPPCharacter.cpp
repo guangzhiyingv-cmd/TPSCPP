@@ -58,6 +58,9 @@ ATPSCPPCharacter::ATPSCPPCharacter(const FObjectInitializer& ObjectInitializer)
 	// instead of recompiling to adjust them
 	GetCharacterMovement()->JumpZVelocity = 500.f;
 	GetCharacterMovement()->AirControl = 0.35f;
+	GetCharacterMovement()->GetNavAgentPropertiesRef().bCanCrouch = true;
+	GetCharacterMovement()->SetCrouchedHalfHeight(65.f);
+	GetCharacterMovement()->MaxWalkSpeedCrouched = 150.f;
 	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
 	GetCharacterMovement()->MinAnalogWalkSpeed = 20.f;
 	GetCharacterMovement()->BrakingDecelerationWalking = 2000.f;
@@ -235,6 +238,7 @@ void ATPSCPPCharacter::Tick(float DeltaTime)
 
 	PollInit();
 	UpdateRecoilReturn(DeltaTime);
+	UpdateCrouchPresentation(DeltaTime);
 	UpdateWeaponCyclePresentation();
 	UpdateRifleAim(DeltaTime);
 }
@@ -400,6 +404,9 @@ void ATPSCPPCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 	// Set up action bindings
 	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent)) {
 		
+		if (CrouchAction)
+			EnhancedInputComponent->BindAction(CrouchAction, ETriggerEvent::Started, this, &ATPSCPPCharacter::ToggleGroundCrouch);
+
 		// Jumping
 		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started, this, &ACharacter::Jump);
 		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
@@ -629,7 +636,13 @@ float ATPSCPPCharacter::GetAimPitch() const
 
 void ATPSCPPCharacter::DoSprintStart()
 {
-	if (AimState != EAimState::Hipfire) return;
+	if (bEliminated || IsReloading() || AimState != EAimState::Hipfire) return;
+	if (bIsCrouched || GetCharacterMovement()->bWantsToCrouch)
+	{
+		bSprintAfterStanding = true;
+		UnCrouch();
+		return;
+	}
 
 	// The ability owns the replicated State.Sprint tag and the authoritative movement, and rejects
 	// the request while aiming or reloading.
@@ -652,6 +665,12 @@ void ATPSCPPCharacter::DoSprintStart()
 
 void ATPSCPPCharacter::DoSprintEnd()
 {
+	if (bSprintAfterStanding)
+	{
+		bSprintAfterStanding = false;
+		if (bIsCrouched) GetCharacterMovement()->bWantsToCrouch = true;
+		return;
+	}
 	if (AimState != EAimState::Hipfire) return;
 
 	bIsSprinting = false;
@@ -1465,6 +1484,8 @@ void ATPSCPPCharacter::MulticastElim_Implementation()
 {
 	if (bEliminated) return;
 	bEliminated = true;
+	bSprintAfterStanding = false;
+	SetStateTag(TPSCPPGameplayTags::State_Crouching, false);
 	if (HasAuthority() && Combat) Combat->ClearReserves();
 
 	// Stop movement and input so the eliminated character cannot keep acting

@@ -11,6 +11,7 @@ namespace TPSCPPGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(Ability_Weapon_Fire, "Ability.Weapon.Fire");
 	UE_DEFINE_GAMEPLAY_TAG(Cooldown_Weapon_Fire, "Cooldown.Weapon.Fire");
 	UE_DEFINE_GAMEPLAY_TAG(State_Sprint, "State.Sprint");
+	UE_DEFINE_GAMEPLAY_TAG(State_Crouching, "State.Crouching");
 	UE_DEFINE_GAMEPLAY_TAG(State_ADS, "State.ADS");
 	UE_DEFINE_GAMEPLAY_TAG(State_ShoulderAim, "State.ShoulderAim");
 	UE_DEFINE_GAMEPLAY_TAG(State_Firing, "State.Firing");
