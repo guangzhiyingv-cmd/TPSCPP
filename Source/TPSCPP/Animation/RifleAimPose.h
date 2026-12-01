@@ -30,6 +30,17 @@ struct FWeaponCyclePose
 	TOptional<FVector> BoltInWrist;
 	FQuat BoltRotationInWrist = FQuat::Identity;
 	float HandWeight = 0.f;
+	FVector BarrelAxis = FVector::ForwardVector;
+	FVector DropInBody = FVector::ZeroVector;
+	float RollRadians = 0.f;
+
+	FTransform MoveReceiver(FTransform Gun) const
+	{
+		const FVector Axis = Gun.TransformVectorNoScale(BarrelAxis);
+		Gun.SetRotation(FQuat(Axis, RollRadians) * Gun.GetRotation());
+		Gun.AddToTranslation(DropInBody);
+		return Gun;
+	}
 };
 
 struct FRifleAimPose
@@ -37,6 +48,7 @@ struct FRifleAimPose
 	const USceneComponent* Mesh = nullptr;
 	FTransform MuzzleInWrist = FTransform::Identity;
 	FVector Target = FVector::ZeroVector;
+	float AimWeight = 1.f;
 	bool bFirstPerson = false;
 	TOptional<FVector> LookPivotInWrist;
 	// The optical frame is sampled from the unmodified hold, so alignment preserves animated recoil.

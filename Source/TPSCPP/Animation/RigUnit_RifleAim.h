@@ -8,6 +8,9 @@ struct TPSCPP_API FRigUnit_RifleAim : public FRigUnitMutable
 {
 	GENERATED_BODY()
 
+	UPROPERTY(meta=(Output))
+	float SupportWeight = 1.f;
+
 	RIGVM_METHOD()
 	virtual void Execute() override;
 

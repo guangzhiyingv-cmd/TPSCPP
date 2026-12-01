@@ -143,7 +143,13 @@ class ATPSCPPCharacter : public ACharacter, public IAbilitySystemInterface
 	};
 	TOptional<FRifleDepthBlend> RifleDepthBlend;
 	FVector GetVisualRiflePoint(AWeapon* Gun, const FVector& Eye, const FVector& Surface);
-	void UpdateRifleAim();
+	void UpdateRifleAim(float DeltaTime);
+	UPROPERTY(EditDefaultsOnly, Category="Weapon Pose|Recovery", meta=(ClampMin=".01", Units="s"))
+	float ArmRecoveryDuration = .24f;
+	UPROPERTY(EditDefaultsOnly, Category="Weapon Pose|Recovery", meta=(ClampMin="1", ClampMax="120", Units="Degrees"))
+	float SprintRecoveryCone = 75.f;
+	float SprintAimReturn = 1.f;
+	float ShellGripReturn = 1.f;
 	void UpdateLocalRifleAim(float DeltaTime, const FMinimalViewInfo& View);
 	TWeakObjectPtr<USkeletalMeshComponent> LateRifleMesh;
 	ETickingGroup PreviousRifleMeshTickGroup = TG_PrePhysics;
@@ -413,7 +419,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Combat")
 	USkeletalMeshComponent* GetViewModelWeapon() const { return ViewModelWeapon; }
 
-	bool ReadRifleAimPose(const USceneComponent* EvaluatedMesh, FRifleAimPose& OutPose) const;
+	bool ReadRifleAimPose(const USceneComponent* EvaluatedMesh, FRifleAimPose& OutPose, float& OutGripWeight) const;
 	bool ReadWeaponCyclePose(const USceneComponent* Body, FWeaponCyclePose& OutPose) const;
 	void SetWeaponCycleAnchor(const USceneComponent* Body, const FTransform& GunInBody) const;
 	bool IsShowingFirstPersonWeapon() const;

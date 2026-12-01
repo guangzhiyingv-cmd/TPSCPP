@@ -71,10 +71,32 @@ FVector ATPSCPPCharacter::GetVisualRiflePoint(AWeapon* Gun, const FVector& Eye, 
 	return VisualPoint;
 }
 
-void ATPSCPPCharacter::UpdateRifleAim()
+void ATPSCPPCharacter::UpdateRifleAim(float DeltaTime)
 {
 	AWeapon* Gun = Combat ? Combat->GetEquippedWeapon() : nullptr;
-	const bool bAim = Gun && Gun->GetWeaponData().bUseRifleAimRig && !bEliminated && !IsReloading() && !IsSprinting();
+	const bool bSprint = Gun && IsSprinting();
+	const bool bShellReload = Gun && Gun->GetWeaponData().bReloadOneAtATime && IsReloading();
+	const float Step = DeltaTime / FMath::Max(.01f, ArmRecoveryDuration);
+	if (bSprint) SprintAimReturn = 0.f;
+	else if (!Gun) SprintAimReturn = 1.f;
+	else if (SprintAimReturn < 1.f)
+	{
+		// The final pelvis can still be turning relative to the capsule, especially on observers.
+		const FVector HipLine = GetMesh()->GetSocketLocation(TEXT("thigh_r")) - GetMesh()->GetSocketLocation(TEXT("thigh_l"));
+		const FVector BodyForward = FVector::CrossProduct(HipLine, FVector::UpVector);
+		const FVector Ray = IsLocallyControlled() ? GetBaseAimRotation().Vector() :
+			(RifleVisualTarget.Point - RifleVisualTarget.Eye);
+		const float YawError = FMath::Abs(FRotator::NormalizeAxis(BodyForward.Rotation().Yaw - Ray.Rotation().Yaw));
+		const float Allowed = 1.f - FMath::SmoothStep(0.f, SprintRecoveryCone, YawError);
+		// Once inside the front cone, close the last few degrees even with a moving target.
+		const float Goal = YawError < 10.f ? 1.f : Allowed;
+		SprintAimReturn = FMath::Clamp(Goal, SprintAimReturn - Step, SprintAimReturn + Step);
+	}
+	{
+		FWriteScopeLock Lock(RiflePoseLock);
+		ShellGripReturn = bShellReload ? 0.f : FMath::Min(1.f, ShellGripReturn + Step);
+	}
+	const bool bAim = Gun && Gun->GetWeaponData().bUseRifleAimRig && !bEliminated && !IsReloading() && !bSprint;
 	USkeletalMeshComponent* DesiredLateMesh = IsLocallyControlled() && bAim ? GetCustomMesh() : nullptr;
 	if (DesiredLateMesh != LateRifleMesh.Get())
 	{
@@ -100,6 +122,7 @@ void ATPSCPPCharacter::UpdateRifleAim()
 		RifleDepthBlend.Reset();
 	}
 	FWriteScopeLock Lock(RiflePoseLock);
+	Pose.AimWeight = FMath::Min(SprintAimReturn, ShellGripReturn);
 	WorldRiflePose = Pose;
 }
 
@@ -172,6 +195,7 @@ void ATPSCPPCharacter::UpdateLocalRifleAim(float DeltaTime, const FMinimalViewIn
 		FirstPose.LookSway = ViewInMesh * SwayInView * ViewInMesh.Inverse();
 	}
 	FWriteScopeLock Lock(RiflePoseLock);
+	WorldPose.AimWeight = FMath::Min(SprintAimReturn, ShellGripReturn);
 	WorldRiflePose = WorldPose;
 	LocalRiflePose = FirstPose;
 }
@@ -188,9 +212,10 @@ void ATPSCPPCharacter::ServerUpdateRifleTarget_Implementation(const FRifleVisual
 	}
 }
 
-bool ATPSCPPCharacter::ReadRifleAimPose(const USceneComponent* EvaluatedMesh, FRifleAimPose& OutPose) const
+bool ATPSCPPCharacter::ReadRifleAimPose(const USceneComponent* EvaluatedMesh, FRifleAimPose& OutPose, float& OutGripWeight) const
 {
 	FReadScopeLock Lock(RiflePoseLock);
+	OutGripWeight = EvaluatedMesh == CustomMesh ? FMath::SmoothStep(0.f, 1.f, ShellGripReturn) : 1.f;
 	if (EvaluatedMesh && EvaluatedMesh == WorldRiflePose.Mesh)
 	{
 		OutPose = WorldRiflePose;

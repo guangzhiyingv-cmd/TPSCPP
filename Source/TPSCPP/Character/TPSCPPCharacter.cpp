@@ -236,7 +236,7 @@ void ATPSCPPCharacter::Tick(float DeltaTime)
 	PollInit();
 	UpdateRecoilReturn(DeltaTime);
 	UpdateWeaponCyclePresentation();
-	UpdateRifleAim();
+	UpdateRifleAim(DeltaTime);
 }
 
 void ATPSCPPCharacter::PostInitializeComponents()

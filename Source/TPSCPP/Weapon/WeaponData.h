@@ -47,6 +47,17 @@ struct FWeaponCycleSettings
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	FRotator RightHandGripRotation = FRotator::ZeroRotator;
 
+	/** Receiver movement while the right hand operates the bolt. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (Units = "Degrees"))
+	float BoltBodyRoll = 4.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (ClampMin = "0", Units = "cm"))
+	float BoltBodyDrop = 0.7f;
+
+	/** Fraction of the vertical stroke seen through a high-power eyepiece. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (ClampMin = "0", ClampMax = "1"))
+	float ScopedDropFraction = .14f;
+
 	/** Mechanical cycle sound, starting on the same timeline as the weapon animation. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	TObjectPtr<USoundBase> Sound;

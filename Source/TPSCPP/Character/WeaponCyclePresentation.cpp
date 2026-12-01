@@ -76,6 +76,30 @@ void ATPSCPPCharacter::UpdateWeaponCycleView(FWeaponCycleView& View, const AWeap
     if (!Cycle.RightHandBone.IsNone() && Gun->DoesSocketExist(Cycle.RightHandBone))
     {
         const FTransform Bolt = Gun->GetSocketTransform(Cycle.RightHandBone, RTS_Component);
+        const float Motion = FMath::SmoothStep(0., .43, Phase) * (1. - FMath::SmoothStep(.53, 1., Phase));
+        FTransform Muzzle;
+        if (Weapon.GetMuzzleTransform(Gun, RTS_Component, Muzzle))
+        {
+            Pose.BarrelAxis = Muzzle.GetRotation().GetAxisX();
+            Pose.RollRadians = FMath::DegreesToRadians(Cycle.BoltBodyRoll * Motion);
+            Pose.DropInBody = Body->GetComponentTransform().InverseTransformVector(
+                FVector::DownVector * (Cycle.BoltBodyDrop * Motion));
+            if (View.HeldGunInBody)
+            {
+                FTransform Receiver = Pose.MoveReceiver(*View.HeldGunInBody);
+                static const FName Ocular(TEXT("ADS_Ocular"));
+                if (Gun->DoesSocketExist(Ocular))
+                {
+                    // Roll about the eyepiece and keep the optical exit pupil in view.
+                    const FVector Pivot = Gun->GetSocketTransform(Ocular, RTS_Component).GetLocation();
+                    const FVector EyeGoal = View.HeldGunInBody->TransformPosition(Pivot) +
+                        Cycle.ScopedDropFraction * Pose.DropInBody;
+                    Receiver.AddToTranslation(EyeGoal - Receiver.TransformPosition(Pivot));
+                }
+                Pose.HeldGunInBody = Receiver;
+                Gun->SetRelativeTransform(*Pose.HeldGunInBody);
+            }
+        }
         Pose.BoltInWrist = GunInWrist.TransformPosition(Bolt.TransformPositionNoScale(Cycle.RightHandOffset));
         Pose.HandWeight = FMath::SmoothStep(0.f, .16f, float(Phase)) * (1.f - FMath::SmoothStep(.84f, 1.f, float(Phase)));
         Pose.BoltRotationInWrist = GunInWrist.GetRotation() * Bolt.GetRotation() *

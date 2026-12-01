@@ -40,6 +40,12 @@ FRigUnit_WeaponCycle_Execute()
     {
         Holder = Pose.GunInWrist.Inverse() * *Pose.HeldGunInBody;
     }
+    else if (Pose.BoltInWrist)
+    {
+        const FTransform Gun = Pose.MoveReceiver(Pose.GunInWrist * Right);
+        Character->SetWeaponCycleAnchor(Body, Gun);
+        Holder = Pose.GunInWrist.Inverse() * Gun;
+    }
     if (Pose.GripInWrist)
     {
         const FQuat LeftRotation = Hierarchy->GetGlobalTransform(LeftWrist).GetRotation();
@@ -47,9 +53,8 @@ FRigUnit_WeaponCycle_Execute()
     }
     if (Pose.BoltInWrist)
     {
-        if (!Pose.HeldGunInBody) Character->SetWeaponCycleAnchor(Body, Pose.GunInWrist * Holder);
         const FVector Target = FMath::Lerp(Right.GetLocation(), Holder.TransformPosition(*Pose.BoltInWrist), Pose.HandWeight);
-        const FQuat Rotation = Right.GetRotation() * FQuat::Slerp(FQuat::Identity, Pose.BoltRotationInWrist, Pose.HandWeight);
+        const FQuat Rotation = FQuat::Slerp(Right.GetRotation(), Holder.GetRotation() * Pose.BoltRotationInWrist, Pose.HandWeight);
         PlaceHand(*Hierarchy, RightUpper, RightElbow, RightWrist, Target, Rotation, false);
     }
 }

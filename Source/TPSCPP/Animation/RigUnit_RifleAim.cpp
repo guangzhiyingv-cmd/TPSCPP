@@ -27,7 +27,8 @@ FRigUnit_RifleAim_Execute()
 	const ATPSCPPCharacter* Character = Cast<ATPSCPPCharacter>(ExecuteContext.GetOwningActor());
 	FRifleAimPose Pose;
 	URigHierarchy* Hierarchy = ExecuteContext.Hierarchy;
-	if (!Character || !Hierarchy || !Character->ReadRifleAimPose(ExecuteContext.GetOwningComponent(), Pose))
+	SupportWeight = 1.f;
+	if (!Character || !Hierarchy || !Character->ReadRifleAimPose(ExecuteContext.GetOwningComponent(), Pose, SupportWeight))
 	{
 		return;
 	}
@@ -50,7 +51,8 @@ FRigUnit_RifleAim_Execute()
 	}
 	else if (!Pose.bFirstPerson)
 	{
-		Aim = AimAboutPivot(Pose.MuzzleInWrist * Hand, Pivot, Pose.Target);
+		if (Pose.AimWeight <= UE_SMALL_NUMBER) return;
+		Aim = FQuat::Slerp(FQuat::Identity, AimAboutPivot(Pose.MuzzleInWrist * Hand, Pivot, Pose.Target), Pose.AimWeight);
 	}
 
 	if (bSway)
@@ -68,7 +70,8 @@ FRigUnit_RifleAim_Execute()
 	Hand.SetRotation(WristRotation);
 	if (!Pose.bFirstPerson && !Hand.GetLocation().Equals(WristGoal, 0.001))
 	{
-		Hand.SetRotation(AimAboutPivot(Pose.MuzzleInWrist * Hand, Hand.GetLocation(), Pose.Target) * WristRotation);
+		const FQuat Correction = AimAboutPivot(Pose.MuzzleInWrist * Hand, Hand.GetLocation(), Pose.Target);
+		Hand.SetRotation(FQuat::Slerp(FQuat::Identity, Correction, Pose.AimWeight) * WristRotation);
 	}
 	Hierarchy->SetGlobalTransform(UpperArm, Arm, false, true);
 	Hierarchy->SetGlobalTransform(Elbow, Joint, false, true);
