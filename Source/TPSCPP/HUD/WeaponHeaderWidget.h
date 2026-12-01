@@ -15,7 +15,7 @@ class TPSCPP_API UWeaponHeaderWidget : public UUserWidget
 	GENERATED_BODY()
 
 public:
-	/** Show the pickup prompt: set text to "E-Equip". */
+	/** Show the pickup prompt: set text to "F-Equip". */
 	void Show();
 
 	/** Hide the pickup prompt: clear the text. */

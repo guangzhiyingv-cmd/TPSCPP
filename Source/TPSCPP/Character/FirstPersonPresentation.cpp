@@ -63,7 +63,7 @@ void ATPSCPPCharacter::PrepareFirstPersonWeapon(AWeapon* Weapon)
 
     if (!FirstPersonSource)
     {
-        FirstPersonSource = CreateLocalMesh(*this, TEXT("FirstPersonSource"), *FPS_Camera);
+        FirstPersonSource = CreateLocalMesh(*this, TEXT("FirstPersonSource"), *FirstPersonLeanPivot);
         FirstPersonSource->AddTickPrerequisiteComponent(ADSTimeline);
         FirstPersonBody = CreateLocalMesh(*this, TEXT("FirstPersonBody"), *FirstPersonSource);
     }
@@ -267,7 +267,7 @@ void ATPSCPPCharacter::ReleaseFirstPersonWeapon()
     ReleaseWeaponCycleView(LocalCycleView);
     if (!FirstPersonWeapon) return;
     FirstPersonWeapon->WeaponMesh->SetVisibility(true);
-    ViewModelWeapon->AttachToComponent(FPS_Camera, FAttachmentTransformRules::SnapToTargetIncludingScale);
+    ViewModelWeapon->AttachToComponent(FirstPersonLeanPivot, FAttachmentTransformRules::SnapToTargetIncludingScale);
     FirstPersonBody->SetVisibility(false);
     FirstPersonBody->SetComponentTickEnabled(false);
     FirstPersonSource->SetComponentTickEnabled(false);

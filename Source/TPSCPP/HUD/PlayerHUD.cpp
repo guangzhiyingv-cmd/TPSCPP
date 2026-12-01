@@ -18,7 +18,7 @@ void APlayerHUD::DrawHUD()
 			if (const AAmmoPickup* Box = Combat->FindAmmoPickup())
 			{
 				const FText Type = StaticEnum<EAmmoType>()->GetDisplayNameTextByValue(static_cast<int64>(Box->AmmoType));
-				const FText Prompt = FText::Format(NSLOCTEXT("Ammo", "Pickup", "Pick up {0} ammo  x{1}"), Type, FText::AsNumber(Box->Quantity));
+				const FText Prompt = FText::Format(NSLOCTEXT("Ammo", "Pickup", "F - Pick up {0} ammo  x{1}"), Type, FText::AsNumber(Box->Quantity));
 				const FString Label = Prompt.ToString();
 				float Width, Height;
 				GetTextSize(Label, Width, Height);

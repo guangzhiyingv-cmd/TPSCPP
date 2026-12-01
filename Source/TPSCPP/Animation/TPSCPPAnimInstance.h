@@ -66,6 +66,8 @@ public:
 	bool GetTurnaroundCycleTime(float PlayRate, float& Time) const;
 
 protected:
+	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;
+	virtual void DestroyAnimInstanceProxy(FAnimInstanceProxy* Proxy) override;
 	virtual void NativeInitializeAnimation() override;
 
 	UPROPERTY(EditDefaultsOnly, Category="Locomotion|Directional Start", meta=(ClampMin="0", ClampMax="45", Units="deg"))

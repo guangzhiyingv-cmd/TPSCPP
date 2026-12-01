@@ -62,6 +62,10 @@ class ATPSCPPCharacter : public ACharacter, public IAbilitySystemInterface
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
 	UCombatComponent* Combat;
 
+	/** Rolls the first-person pose and its attachments about the camera sight line. */
+	UPROPERTY()
+	TObjectPtr<USceneComponent> FirstPersonLeanPivot;
+
 	/** Local-only weapon view model shown on the first-person camera during ADS. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
 	USkeletalMeshComponent* ViewModelWeapon;
@@ -200,6 +204,56 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category="Input")
 	UInputAction* CrouchAction;
+
+	// Signed direction is negative for left and positive for right.
+	UPROPERTY(EditDefaultsOnly, Category="Input")
+	TObjectPtr<UInputAction> LeanLeftAction;
+
+	UPROPERTY(EditDefaultsOnly, Category="Input")
+	TObjectPtr<UInputAction> LeanRightAction;
+
+	UPROPERTY(EditDefaultsOnly, Category="Movement|Lean", meta=(ClampMin="1", Units="cm"))
+	float LeanReach = 16.f;
+
+	UPROPERTY(EditDefaultsOnly, Category="Movement|Lean", meta=(ClampMin="1", Units="cm"))
+	float CrouchedLeanReach = 13.f;
+
+	UPROPERTY(EditDefaultsOnly, Category="Movement|Lean", meta=(ClampMin="1", Units="cm"))
+	float LeanProbeRadius = 16.f;
+
+	UPROPERTY(EditDefaultsOnly, Category="Movement|Lean", meta=(ClampMin="0.01", Units="s"))
+	float LeanBlendTime = .18f;
+
+	UPROPERTY(EditDefaultsOnly, Category="Movement|Lean", meta=(NoClear))
+	TObjectPtr<UCurveFloat> LeanBlendCurve;
+
+	UPROPERTY(EditDefaultsOnly, Category="Movement|Lean", meta=(ClampMin="0", ClampMax="45", Units="deg"))
+	float LeanSpineAngle = 30.f;
+
+	// Angular clearance gives the longer hip-fire boom proportionally more lateral travel.
+	UPROPERTY(EditDefaultsOnly, Category="Movement|Lean", meta=(ClampMin="0", ClampMax="45", Units="deg"))
+	float LeftLeanClearanceAngle = 15.f;
+
+	float GetLeanReach() const { return bIsCrouched ? CrouchedLeanReach : LeanReach; }
+	void ApplyLeanShoulderOffset();
+	FVector LastLeanSocketOffset = FVector::ZeroVector;
+
+	float LeanAlpha = 0.f;
+	float LeanBlendStart = 0.f;
+	float LeanBlendTarget = 0.f;
+	float LeanBlendPhase = 1.f;
+	int8 LeanDirection = 0;
+	bool bLeanLeftHeld = false;
+	bool bLeanRightHeld = false;
+	void HandleLeanKey(int32 Side, bool bPressed);
+	bool CanLean() const;
+	void SetLeanDirection(int8 Direction);
+	void UpdateLean(float DeltaSeconds);
+	FVector GetLeanEyeOffset(const FVector& NeutralEye) const;
+	float LimitLeanTravel(const FVector& Start, const FVector& Delta, float Radius) const;
+
+	UFUNCTION(Server, Reliable)
+	void ServerSetLeanDirection(int8 Direction);
 
 	bool bSprintAfterStanding = false;
 	float CrouchCameraOffset = 0.f;
@@ -464,6 +518,9 @@ public:
 	/** Returns true while the character is sprinting: the local immediate flag or the replicated tag. */
 	UFUNCTION(BlueprintPure, Category = "Movement")
 	bool IsSprinting() const;
+
+	UFUNCTION(BlueprintPure, Category="Movement|Lean")
+	float GetLeanAngle() const { return LeanAlpha * LeanSpineAngle; }
 	void SetMovementFacing(bool bEnable);
 
 private:

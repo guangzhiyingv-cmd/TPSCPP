@@ -20,6 +20,7 @@
 #include "Net/UnrealNetwork.h"
 #include "Animation/AnimInstance.h"
 #include "UObject/UnrealType.h"
+#include "UObject/ConstructorHelpers.h"
 #include "Damage/DamageZoneMultiplier.h"
 #include "Kismet/GameplayStatics.h"
 #include "NiagaraFunctionLibrary.h"
@@ -69,6 +70,9 @@ ATPSCPPCharacter::ATPSCPPCharacter(const FObjectInitializer& ObjectInitializer)
 	// Create a camera boom (pulls in towards the player if there is a collision)
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
 	CameraBoom->SetupAttachment(RootComponent);
+	CameraBoom->AddTickPrerequisiteActor(this);
+	static ConstructorHelpers::FObjectFinder<UCurveFloat> LeanCurve(TEXT("/Game/Assets/Curves/Cu_LeanEaseOut.Cu_LeanEaseOut"));
+	LeanBlendCurve = LeanCurve.Object;
 	CameraBoom->TargetArmLength = NormalArmLength;
 	CameraBoom->SocketOffset = NormalSocketOffset;
 	CameraBoom->bUsePawnControlRotation = true;
@@ -95,8 +99,11 @@ ATPSCPPCharacter::ATPSCPPCharacter(const FObjectInitializer& ObjectInitializer)
 
 	ADSRecoilTimeline = CreateDefaultSubobject<UTimelineComponent>(TEXT("ADSRecoilTimeline"));
 
+	FirstPersonLeanPivot = CreateDefaultSubobject<USceneComponent>(TEXT("FirstPersonLeanPivot"));
+	FirstPersonLeanPivot->SetupAttachment(FPS_Camera);
+
 	ViewModelWeapon = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("ViewModelWeapon"));
-	ViewModelWeapon->SetupAttachment(FPS_Camera);
+	ViewModelWeapon->SetupAttachment(FirstPersonLeanPivot);
 	ViewModelWeapon->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	ViewModelWeapon->SetCastShadow(false);
 	ViewModelWeapon->SetOnlyOwnerSee(true);
@@ -239,6 +246,7 @@ void ATPSCPPCharacter::Tick(float DeltaTime)
 	PollInit();
 	UpdateRecoilReturn(DeltaTime);
 	UpdateCrouchPresentation(DeltaTime);
+	UpdateLean(DeltaTime);
 	UpdateWeaponCyclePresentation();
 	UpdateRifleAim(DeltaTime);
 }
@@ -404,6 +412,15 @@ void ATPSCPPCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 	// Set up action bindings
 	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent)) {
 		
+		auto BindLean = [&](UInputAction* Action, int32 Side)
+		{
+			if (!ensure(Action)) return;
+			EnhancedInputComponent->BindAction(Action, ETriggerEvent::Started, this, &ATPSCPPCharacter::HandleLeanKey, Side, true);
+			EnhancedInputComponent->BindAction(Action, ETriggerEvent::Completed, this, &ATPSCPPCharacter::HandleLeanKey, Side, false);
+			EnhancedInputComponent->BindAction(Action, ETriggerEvent::Canceled, this, &ATPSCPPCharacter::HandleLeanKey, Side, false);
+		};
+		BindLean(LeanLeftAction, -1);
+		BindLean(LeanRightAction, 1);
 		if (CrouchAction)
 			EnhancedInputComponent->BindAction(CrouchAction, ETriggerEvent::Started, this, &ATPSCPPCharacter::ToggleGroundCrouch);
 
@@ -1089,6 +1106,8 @@ void ATPSCPPCharacter::CameraTimelineUpdate(float Value)
 {
 	CameraBoom->TargetArmLength = FMath::Lerp(NormalArmLength, AimingArmLength, Value);
 	CameraBoom->SocketOffset = FMath::Lerp(NormalSocketOffset, AimingSocketOffset, Value);
+	LastLeanSocketOffset = FVector::ZeroVector;
+	ApplyLeanShoulderOffset();
 
 	// The camera timeline only blends to the shoulder FOV; the ADS zoom is driven by ADSTimeline.
 	FollowCamera->SetFieldOfView(FMath::Lerp(NormalFOV, AimingFOV, Value));
@@ -1484,6 +1503,7 @@ void ATPSCPPCharacter::MulticastElim_Implementation()
 {
 	if (bEliminated) return;
 	bEliminated = true;
+	if (HasAuthority() || IsLocallyControlled()) SetLeanDirection(0);
 	bSprintAfterStanding = false;
 	SetStateTag(TPSCPPGameplayTags::State_Crouching, false);
 	if (HasAuthority() && Combat) Combat->ClearReserves();

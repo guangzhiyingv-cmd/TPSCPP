@@ -8,7 +8,7 @@ void UWeaponHeaderWidget::Show()
 {
 	if (Text)
 	{
-		Text->SetText(FText::FromString("E-Equip"));
+		Text->SetText(FText::FromString("F-Equip"));
 	}
 }
 

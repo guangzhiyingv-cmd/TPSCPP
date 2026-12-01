@@ -15,7 +15,8 @@ void ATPSCPPCharacter::AlignAimAtADSCameraCut()
 	const FVector Ray = View.Vector();
 	FHitResult Hit;
 	FRotator Rotation = Player->GetControlRotation();
-	const FVector NewEye = FPS_Camera->GetComponentLocation();
+	const FVector NeutralEye = FPS_Camera->GetComponentLocation();
+	const FVector NewEye = NeutralEye + GetLeanEyeOffset(NeutralEye);
 	if (Combat->TraceAimSurface(Eye + Ray * GNearClippingPlane, Eye + Ray * TRACE_LENGTH, Hit))
 	{
 		const FVector ToHit = Hit.ImpactPoint - NewEye;
@@ -32,7 +33,8 @@ void ATPSCPPCharacter::AlignAimAtADSCameraCut()
 	}
 	FADSEyePlacement& Placement = ADSEyePlacement.Emplace();
 	Placement.RelativeLocation = FPS_Camera->GetRelativeLocation();
-	Placement.OffsetInViewYaw = FRotator(0., Rotation.Yaw, 0.).UnrotateVector(NewEye - GetActorLocation());
+	Placement.OffsetInViewYaw = FRotator(0., Rotation.Yaw, 0.).UnrotateVector(NeutralEye - GetActorLocation());
+	FPS_Camera->SetWorldLocation(NewEye);
 }
 
 void ATPSCPPCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
@@ -40,7 +42,8 @@ void ATPSCPPCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 	if (ADSEyePlacement.IsSet() && FPS_Camera->IsActive())
 	{
 		const FRotator ViewYaw(0., GetViewRotation().Yaw, 0.);
-		FPS_Camera->SetWorldLocation(GetActorLocation() + ViewYaw.RotateVector(ADSEyePlacement->OffsetInViewYaw));
+		const FVector NeutralEye = GetActorLocation() + ViewYaw.RotateVector(ADSEyePlacement->OffsetInViewYaw);
+		FPS_Camera->SetWorldLocation(NeutralEye + GetLeanEyeOffset(NeutralEye));
 	}
 	Super::CalcCamera(DeltaTime, OutResult);
 	if (IsLocallyControlled()) UpdateLocalRifleAim(DeltaTime, OutResult);
