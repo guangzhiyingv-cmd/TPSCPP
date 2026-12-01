@@ -3,6 +3,7 @@
 #include "AbilitySystem/Abilities/GA_Reload.h"
 #include "AbilitySystem/TPSCPPGameplayTags.h"
 #include "AbilitySystemComponent.h"
+#include "Engine/World.h"
 #include "Abilities/Tasks/AbilityTask_WaitDelay.h"
 #include "Character/TPSCPPCharacter.h"
 #include "Components/CombatComponent.h"
@@ -28,11 +29,15 @@ void UGA_Reload::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const 
 
 	// The magazine checks live here rather than in CanActivateAbility so that a refusal always runs
 	// this code path and can tell the owning client to drop its predicted reload.
-	const bool bCanReload = Character && Weapon
+	const bool bCanReload = Character && Weapon && !Weapon->IsCycling()
 		&& Weapon->Ammo < Weapon->MagCapacity
-		&& (Weapon->bInfiniteAmmo || Character->ReserveAmmo > 0);
+		&& (Weapon->bInfiniteAmmo || GetCombatComponent()->GetReserveAmmo(Weapon->GetWeaponData().AmmoType) > 0);
 
-	if (!bCanReload || !CommitAbility(Handle, ActorInfo, ActivationInfo))
+	float FirstDelay = Weapon ? Weapon->ReloadTime : 0.f;
+	RepeatDelay = ExitDelay = 0.f;
+	const bool bValidTiming = bCanReload && (!Weapon->GetWeaponData().bReloadOneAtATime ||
+		Weapon->GetShellReloadTiming(FirstDelay, RepeatDelay, ExitDelay));
+	if (!bValidTiming || !CommitAbility(Handle, ActorInfo, ActivationInfo))
 	{
 		if (Character && ActorInfo && ActorInfo->IsNetAuthority())
 		{
@@ -45,51 +50,58 @@ void UGA_Reload::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const 
 
 	// Cosmetic montage on all machines; PlayRate keeps it in sync with ReloadTime. The owning client
 	// plays its own predicted start, which is why the multicast skips it.
+	ReloadWeapon = Weapon;
 	Character->MulticastPlayReloadMontage(true, Weapon->ReloadTime);
 
-	UAbilityTask_WaitDelay* Task = UAbilityTask_WaitDelay::WaitDelay(this, FMath::Max(Weapon->ReloadTime, 0.01f));
+	NextStepTime = GetWorld()->GetTimeSeconds();
+	WaitForStep(FirstDelay);
+}
+
+void UGA_Reload::WaitForStep(float Duration, bool bExit)
+{
+	// Anchor every seat to montage start so frame rounding never accumulates over a tube.
+	NextStepTime += Duration;
+	const float Remaining = static_cast<float>(NextStepTime - GetWorld()->GetTimeSeconds());
+	UAbilityTask_WaitDelay* Task = UAbilityTask_WaitDelay::WaitDelay(this, FMath::Max(Remaining, .001f));
 	if (Task)
 	{
-		Task->OnFinish.AddDynamic(this, &UGA_Reload::OnReloadDelayFinished);
+		if (bExit) Task->OnFinish.AddDynamic(this, &UGA_Reload::OnExitFinished);
+		else Task->OnFinish.AddDynamic(this, &UGA_Reload::OnReloadDelayFinished);
 		Task->ReadyForActivation();
 	}
 	else
 	{
-		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true);
 	}
 }
 
 void UGA_Reload::OnReloadDelayFinished()
 {
-	FinishReload();
-	EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
-}
-
-void UGA_Reload::FinishReload()
-{
-	ATPSCPPCharacter* Character = GetTPSCPPCharacter();
-	AWeapon* Weapon = GetEquippedWeapon();
-	if (!Character || !Weapon)
+	AWeapon* Weapon = ReloadWeapon.Get();
+	UCombatComponent* Combat = GetCombatComponent();
+	if (!Weapon || !Combat || Weapon != Combat->GetEquippedWeapon() || Weapon->GetOwner() != GetTPSCPPCharacter())
 	{
+		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true);
 		return;
 	}
+	const bool bMoreAmmo = Combat->TransferReloadAmmo(*Weapon);
+	if (!Weapon->GetWeaponData().bReloadOneAtATime)
+	{
+		OnExitFinished();
+		return;
+	}
+	if (bMoreAmmo)
+	{
+		WaitForStep(RepeatDelay);
+		return;
+	}
+	GetTPSCPPCharacter()->MulticastFinishShellReload(Weapon);
+	WaitForStep(ExitDelay, true);
+}
 
-	if (Weapon->bInfiniteAmmo)
-	{
-		Weapon->SetAmmo(Weapon->MagCapacity);
-	}
-	else
-	{
-		const int32 AmmoNeeded = Weapon->MagCapacity - Weapon->Ammo;
-		const int32 AmmoToLoad = FMath::Min(AmmoNeeded, Character->ReserveAmmo);
-		Weapon->SetAmmo(Weapon->Ammo + AmmoToLoad);
-		Character->ReserveAmmo -= AmmoToLoad;
-	}
-
-	if (UCombatComponent* Combat = GetCombatComponent())
-	{
-		Combat->UpdateAmmoHUD();
-	}
+void UGA_Reload::OnExitFinished()
+{
+	EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
 }
 
 void UGA_Reload::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)
@@ -99,5 +111,6 @@ void UGA_Reload::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGame
 		Character->MulticastPlayReloadMontage(false, 0.f);
 	}
 
+	ReloadWeapon.Reset();
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }

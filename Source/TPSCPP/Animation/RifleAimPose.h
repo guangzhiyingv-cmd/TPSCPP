@@ -21,6 +21,17 @@ struct FRifleVisualTarget
 };
 
 // Published on the game thread, then copied by each mesh's concurrent rig evaluation.
+struct FWeaponCyclePose
+{
+	const USceneComponent* Body = nullptr;
+	TOptional<FVector> GripInWrist;
+	FTransform GunInWrist = FTransform::Identity;
+	TOptional<FTransform> HeldGunInBody;
+	TOptional<FVector> BoltInWrist;
+	FQuat BoltRotationInWrist = FQuat::Identity;
+	float HandWeight = 0.f;
+};
+
 struct FRifleAimPose
 {
 	const USceneComponent* Mesh = nullptr;

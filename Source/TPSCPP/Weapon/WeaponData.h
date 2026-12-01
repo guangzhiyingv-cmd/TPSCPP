@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataTable.h"
+#include "Weapon/AmmoTypes.h"
 #include "WeaponData.generated.h"
 
 class AProjectile;
@@ -17,6 +18,39 @@ class UParticleSystem;
 class USkeletalMesh;
 class USoundBase;
 class UTexture2D;
+
+USTRUCT(BlueprintType)
+struct FWeaponCycleSettings
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (ClampMin = "0", Units = "s"))
+	float Delay = 0.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (ClampMin = "0", Units = "s"))
+	float Duration = 0.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (ClampMin = "0", ClampMax = "1"))
+	float EjectFraction = 0.5f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (ClampMin = "0", ClampMax = "1"))
+	float ClipStartFraction = 0.f;
+
+	/** The right hand follows this bone when configured. Otherwise the left follows the support socket. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FName RightHandBone;
+
+	/** Grip point in centimetres along the animated bone's local axes. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FVector RightHandOffset = FVector::ZeroVector;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FRotator RightHandGripRotation = FRotator::ZeroRotator;
+
+	/** Mechanical cycle sound, starting on the same timeline as the weapon animation. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	TObjectPtr<USoundBase> Sound;
+};
 
 USTRUCT(BlueprintType)
 struct FFirstPersonWeaponPoses
@@ -105,6 +139,9 @@ struct TPSCPP_API FWeaponData : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon", meta = (ClampMin = 0.01))
 	float FireDelay = 0.15f;
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cycle")
+	FWeaponCycleSettings Cycle;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
 	bool bAutomatic = false;
 
@@ -147,11 +184,18 @@ struct TPSCPP_API FWeaponData : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spread", meta = (ClampMin = 0.1))
 	float SpreadInterpSpeed = 8.f;
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ammo")
+	EAmmoType AmmoType = EAmmoType::Rifle;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ammo", meta = (ClampMin = 1))
 	int32 MagCapacity = 30;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ammo", meta = (ClampMin = 0.01))
 	float ReloadTime = 2.f;
+
+	/** The reload montage loops Insert -> Seat and exits through Finish. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ammo")
+	bool bReloadOneAtATime = false;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ammo")
 	bool bInfiniteAmmo = false;

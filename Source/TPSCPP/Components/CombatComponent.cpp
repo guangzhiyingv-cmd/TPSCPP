@@ -15,12 +15,22 @@
 UCombatComponent::UCombatComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
+	AmmoRules = {{EAmmoType::Rifle, {120, 180}}, {EAmmoType::Pistol, {36, 72}},
+		{EAmmoType::Shell, {16, 32}}, {EAmmoType::Sniper, {14, 28}}, {EAmmoType::Rocket, {2, 4}}};
 }
 
 
 void UCombatComponent::BeginPlay()
 {
 	Super::BeginPlay();
+	if (HasAuthority())
+	{
+		Reserves.SetNumZeroed(static_cast<int32>(EAmmoType::Count));
+		for (const auto& Entry : AmmoRules)
+		{
+			AddReserveAmmo(Entry.Key, Entry.Value.Starting);
+		}
+	}
 }
 
 
@@ -41,6 +51,7 @@ void UCombatComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
+	DOREPLIFETIME_CONDITION(UCombatComponent, Reserves, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(UCombatComponent, OverlappingWeapon, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(UCombatComponent, EquippedWeapon, COND_None);
 }
@@ -115,7 +126,7 @@ void UCombatComponent::EquipWeapon(AWeapon* WeaponToEquip)
 	Character->SetMovementFacing(Character->IsSprinting());
 	Character->bIsEquipped = true;
 	Character->LinkAnimLayer(EquippedWeapon->GetAnimLayer());
-	UpdateAmmoHUD();
+	SyncMagazineToOwner();
 }
 
 void UCombatComponent::AttachEquippedWeapon(USkeletalMeshComponent* CustomMesh) const
@@ -138,6 +149,9 @@ void UCombatComponent::DropEquippedWeapon()
 	}
 
 	EquippedWeapon->Dropped();
+	EquippedWeapon = nullptr;
+	if (Character) Character->bIsEquipped = false;
+	UpdateAmmoHUD();
 
 	if (Character)
 	{
@@ -149,6 +163,7 @@ void UCombatComponent::OnRep_EquippedWeapon()
 {
 	if (!Character) return;
 	Character->OnEquippedWeaponChanged();
+	UpdateAmmoHUD();
 
 	if (EquippedWeapon)
 	{
@@ -169,7 +184,6 @@ void UCombatComponent::OnRep_EquippedWeapon()
 		AttachEquippedWeapon(CustomMesh);
 		Character->SetMovementFacing(Character->IsSprinting());
 		Character->LinkAnimLayer(EquippedWeapon->GetAnimLayer());
-		UpdateAmmoHUD();
 	}
 }
 
@@ -207,13 +221,13 @@ void UCombatComponent::FireButtonPressed(bool bPressed)
 		}
 
 		// Stop the fire animation on the other machines when the button is released
-		ServerFire(false, HitTarget);
+		ServerFire(EquippedWeapon, 0, false, HitTarget);
 	}
 }
 
 void UCombatComponent::Fire()
 {
-	if (!EquippedWeapon || GetPredictedAmmo() <= 0) return;
+	if (!EquippedWeapon || EquippedWeapon->IsCycling() || (!EquippedWeapon->bInfiniteAmmo && GetPredictedAmmo() <= 0)) return;
 
 	FVector SurfacePoint, Direction;
 	if (!TraceUnderCrosshairs(SurfacePoint, Direction, EquippedWeapon->ShouldApplyAimSpread()))
@@ -230,15 +244,21 @@ void UCombatComponent::Fire()
 	}
 
 	// Predict the shot locally so the owner sees it immediately: the ammo text and the weapon
-	// animation. The server stays authoritative and the next replicated ammo update resyncs us.
+	// animation. The server acknowledges requests in order, including rejected shots.
 	if (!HasAuthority())
 	{
-		++PredictedAmmoCost;
+		if (EquippedWeapon->GetWeaponData().bReloadOneAtATime && Character && Character->IsReloading())
+		{
+			Character->PlayReloadMontage(false, 0.f);
+		}
+		EquippedWeapon->BeginWeaponCycle();
+		++NextShot;
+		if (!EquippedWeapon->bInfiniteAmmo) PendingShots.Add(NextShot, EquippedWeapon);
 		UpdateAmmoHUD();
 		PlayFireCosmetics(true, HitTarget);
 	}
 
-	ServerFire(true, HitTarget);
+	ServerFire(EquippedWeapon, NextShot, true, HitTarget);
 	StartFireTimer();
 }
 
@@ -251,17 +271,27 @@ void UCombatComponent::StartFireTimer()
 		FireTimer,
 		this,
 		&UCombatComponent::FireTimerFinished,
-		EquippedWeapon->FireDelay);
+		EquippedWeapon->GetShotInterval());
 }
 
 void UCombatComponent::FireTimerFinished()
 {
+	if (EquippedWeapon)
+	{
+		const float Remaining = EquippedWeapon->GetCycleTimeRemaining();
+		if (Remaining > 0.f)
+		{
+			GetWorld()->GetTimerManager().SetTimer(FireTimer, this, &UCombatComponent::FireTimerFinished,
+				FMath::Max(Remaining, 0.001f));
+			return;
+		}
+	}
 	bCanFire = true;
 
 	if (!EquippedWeapon) return;
 
 	// Automatically start a reload when the magazine is empty
-	if (GetPredictedAmmo() <= 0)
+	if (!EquippedWeapon->bInfiniteAmmo && GetPredictedAmmo() <= 0)
 	{
 		if (Character)
 		{
@@ -279,8 +309,32 @@ void UCombatComponent::FireTimerFinished()
 	}
 }
 
-void UCombatComponent::ServerFire_Implementation(bool bPressed, const FVector_NetQuantize& InHitTarget)
+void UCombatComponent::ClientRejectCycleShot_Implementation(AWeapon* ShotWeapon, float ReloadPosition)
 {
+	if (!ShotWeapon || ShotWeapon != EquippedWeapon) return;
+	ShotWeapon->RejectPredictedCycle();
+	if (ReloadPosition >= 0.f && Character && Character->GetActiveReloadPosition() < 0.f)
+	{
+		Character->PlayReloadMontage(true, ShotWeapon->ReloadTime, ReloadPosition);
+	}
+}
+
+void UCombatComponent::ServerFire_Implementation(AWeapon* ShotWeapon, uint32 ShotId, bool bPressed, const FVector_NetQuantize& InHitTarget)
+{
+	if (bPressed) ProcessedShot = ShotId;
+	const bool bBlockedByEmptyTube = ShotWeapon && ShotWeapon->GetWeaponData().bReloadOneAtATime
+		&& !ShotWeapon->bInfiniteAmmo && ShotWeapon->Ammo <= 0;
+	if (!ShotWeapon || ShotWeapon != EquippedWeapon || (bPressed && (ShotWeapon->IsCycling() || bBlockedByEmptyTube)))
+	{
+		if (bPressed && ShotWeapon && ShotWeapon->UsesWeaponCycle())
+		{
+			const float Position = ShotWeapon == EquippedWeapon && Character && Character->IsReloading()
+				? Character->GetActiveReloadPosition() : -1.f;
+			ClientRejectCycleShot(ShotWeapon, Position);
+		}
+		if (bPressed) SyncMagazineToOwner();
+		return;
+	}
 	if (!bPressed)
 	{
 		// Stop the fire animation on all machines when the button is released.
@@ -296,12 +350,20 @@ void UCombatComponent::ServerFire_Implementation(bool bPressed, const FVector_Ne
 
 	// The fire ability owns ammo consumption and the fire rate. Broadcast the shot (animation,
 	// casing, recoil, projectile) only when the server accepted it.
-	if (Character && Character->TryFireWeapon())
+	const int32 PreviousAmmo = ShotWeapon->Ammo;
+	if (Character && Character->TryFireWeapon() && (ShotWeapon->bInfiniteAmmo || ShotWeapon->Ammo < PreviousAmmo)
+		&& (!ShotWeapon->UsesWeaponCycle() || ShotWeapon->IsCycling()))
 	{
 		UE_LOG(LogTPSCPP, VeryVerbose, TEXT("Shot accepted: aim=%s ammo=%d"),
 			*UEnum::GetValueAsString(Character->GetAimState()), EquippedWeapon->Ammo);
 		MulticastFire(true, InHitTarget);
 	}
+	else if (ShotWeapon->UsesWeaponCycle())
+	{
+		ClientRejectCycleShot(ShotWeapon);
+	}
+	// Accepted finite shots already sent their confirmation through SetAmmo.
+	if (ShotWeapon->Ammo == PreviousAmmo) SyncMagazineToOwner();
 }
 
 void UCombatComponent::MulticastFire_Implementation(bool bPressed, const FVector_NetQuantize& InHitTarget)
@@ -503,7 +565,7 @@ void UCombatComponent::UpdateAmmoHUD()
 		if (HUD && HUD->CharacterOverlay)
 		{
 			const int32 Ammo = GetPredictedAmmo();
-			const int32 Reserve = Character->ReserveAmmo;
+			const int32 Reserve = EquippedWeapon ? GetReserveAmmo(EquippedWeapon->GetWeaponData().AmmoType) : 0;
 			Controller->SetAmmoHUD(Ammo, Reserve);
 		}
 	}
@@ -511,14 +573,14 @@ void UCombatComponent::UpdateAmmoHUD()
 
 int32 UCombatComponent::GetPredictedAmmo() const
 {
-	return EquippedWeapon ? FMath::Max(EquippedWeapon->Ammo - PredictedAmmoCost, 0) : 0;
-}
-
-void UCombatComponent::OnAmmoReplicated()
-{
-	// The authoritative value arrived: drop the optimistic prediction and show the real value.
-	PredictedAmmoCost = 0;
-	UpdateAmmoHUD();
+	if (!EquippedWeapon) return 0;
+	if (HasAuthority()) return EquippedWeapon->Ammo;
+	int32 Amount = ConfirmedWeapon == EquippedWeapon ? ConfirmedAmmo : EquippedWeapon->Ammo;
+	for (const auto& Pending : PendingShots)
+	{
+		if (Pending.Value == EquippedWeapon) --Amount;
+	}
+	return FMath::Max(0, Amount);
 }
 
 

@@ -39,12 +39,4 @@ void UTPSCPPAbilityCost_WeaponAmmo::ApplyCost(const UTPSCPPGameplayAbility* Abil
 	}
 
 	Weapon->SetAmmo(Weapon->Ammo - NumRounds);
-
-	if (const ATPSCPPCharacter* Character = ActorInfo ? Cast<ATPSCPPCharacter>(ActorInfo->AvatarActor.Get()) : nullptr)
-	{
-		if (UCombatComponent* Combat = Character->GetCombat())
-		{
-			Combat->UpdateAmmoHUD();
-		}
-	}
 }

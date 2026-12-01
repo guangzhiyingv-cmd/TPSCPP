@@ -17,6 +17,7 @@ namespace TPSCPPGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(Ability_Sprint, "Ability.Sprint");
 	UE_DEFINE_GAMEPLAY_TAG(Cue_Character_Landing, "Cue.Character.Landing");
 	UE_DEFINE_GAMEPLAY_TAG(Cue_Weapon_Recoil, "Cue.Weapon.Recoil");
+	UE_DEFINE_GAMEPLAY_TAG(Cue_Weapon_Cycle, "Cue.Weapon.Cycle");
 	UE_DEFINE_GAMEPLAY_TAG(Cue_Weapon_Impact, "Cue.Weapon.Impact");
 	UE_DEFINE_GAMEPLAY_TAG(Cue_Hit_Blood, "Cue.Hit.Blood");
 }

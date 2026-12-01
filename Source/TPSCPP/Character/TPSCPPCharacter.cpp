@@ -126,7 +126,6 @@ ATPSCPPCharacter::ATPSCPPCharacter(const FObjectInitializer& ObjectInitializer)
 	FireAbilityClass = UGA_FireWeapon::StaticClass();
 	SprintAbilityClass = UGA_Sprint::StaticClass();
 
-	ReserveAmmo = StartingReserveAmmo;
 }
 
 void ATPSCPPCharacter::BeginPlay()
@@ -236,6 +235,7 @@ void ATPSCPPCharacter::Tick(float DeltaTime)
 
 	PollInit();
 	UpdateRecoilReturn(DeltaTime);
+	UpdateWeaponCyclePresentation();
 	UpdateRifleAim();
 }
 
@@ -536,7 +536,7 @@ void ATPSCPPCharacter::DoEquip()
 	{
 		if (HasAuthority())
 		{
-			Combat->EquipWeapon(Combat->GetOverlappingWeapon());
+			if (!bEliminated) Combat->Interact();
 		}
 		else
 		{
@@ -549,7 +549,7 @@ void ATPSCPPCharacter::Server_EquipWeapon_Implementation()
 {
 	if (Combat)
 	{
-		Combat->EquipWeapon(Combat->GetOverlappingWeapon());
+		if (!bEliminated) Combat->Interact();
 	}
 }
 
@@ -862,9 +862,9 @@ void ATPSCPPCharacter::DoAbility_Implementation()
 void ATPSCPPCharacter::TryReload()
 {
 	AWeapon* Weapon = Combat ? Combat->GetEquippedWeapon() : nullptr;
-	if (!Weapon) return;
-	if (Weapon->Ammo >= Weapon->MagCapacity) return;
-	if (!Weapon->bInfiniteAmmo && ReserveAmmo <= 0) return;
+	if (!Weapon || bEliminated) return;
+	if (Weapon->IsCycling() || Combat->GetPredictedAmmo() >= Weapon->MagCapacity) return;
+	if (!Weapon->bInfiniteAmmo && Combat->GetReserveAmmo(Weapon->GetWeaponData().AmmoType) <= 0) return;
 
 	// Already reloading: either predicted locally or confirmed by the server's replicated state.
 	// A second request must be ignored instead of replaying the montage.
@@ -933,47 +933,6 @@ UAnimMontage* ATPSCPPCharacter::GetReloadMontage() const
 	}
 
 	return ReloadMontage;
-}
-
-void ATPSCPPCharacter::PlayReloadMontage(bool bPlay, float ReloadTime)
-{
-	USkeletalMeshComponent* MeshComponent = GetMesh();
-	UAnimInstance* MeshAnimInstance = MeshComponent ? MeshComponent->GetAnimInstance() : nullptr;
-	UAnimMontage* MontageToPlay = GetReloadMontage();
-	if (!MeshComponent || !MeshAnimInstance || !MontageToPlay)
-	{
-		return;
-	}
-
-	if (bPlay)
-	{
-		const float PlayRate = MontageToPlay->GetSectionLength(0) / FMath::Max(ReloadTime, 0.01f);
-		MeshAnimInstance->Montage_Play(MontageToPlay, PlayRate);
-		ActiveReloadMontage = MontageToPlay;
-	}
-	else
-	{
-		// Switching weapons cancels the reload, so the equipped weapon (and therefore the resolved
-		// montage) may already have changed: stop the montage this character actually started instead
-		// of every montage on the mesh.
-		if (UAnimMontage* StartedMontage = ActiveReloadMontage.Get())
-		{
-			MeshAnimInstance->Montage_Stop(0.1f, StartedMontage);
-		}
-		ActiveReloadMontage = nullptr;
-	}
-}
-
-void ATPSCPPCharacter::MulticastPlayReloadMontage_Implementation(bool bPlay, float ReloadTime)
-{
-	// The owning client plays its predicted start itself, but every machine (including it) has to
-	// receive the stop so a reload cancelled by the server ends everywhere at the same time.
-	if (bPlay && !HasAuthority() && IsLocallyControlled())
-	{
-		return;
-	}
-
-	PlayReloadMontage(bPlay, ReloadTime);
 }
 
 void ATPSCPPCharacter::Client_StopReloadPresentation_Implementation()
@@ -1357,7 +1316,6 @@ void ATPSCPPCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME_CONDITION(ATPSCPPCharacter, RifleVisualTarget, COND_SkipOwner);
 	DOREPLIFETIME_CONDITION(ATPSCPPCharacter, bMovementFacing, COND_SimulatedOnly);
 	DOREPLIFETIME_CONDITION(ATPSCPPCharacter, bIsEquipped, COND_None);
-	DOREPLIFETIME_CONDITION(ATPSCPPCharacter, ReserveAmmo, COND_OwnerOnly);
 }
 
 void ATPSCPPCharacter::Server_SetAimState_Implementation(EAimState NewState)
@@ -1449,15 +1407,6 @@ void ATPSCPPCharacter::ReceiveDamage(AActor* DamagedActor, float Damage, const U
 	}
 }
 
-void ATPSCPPCharacter::OnRep_ReserveAmmo()
-{
-	if (Combat)
-	{
-		Combat->UpdateAmmoHUD();
-	}
-}
-
-
 void ATPSCPPCharacter::OnHealthAttributeChanged(const FOnAttributeChangeData& Data)
 {
 	PlayerController = PlayerController == nullptr ? Cast<ATPSCPPPlayerController>(GetController()) : PlayerController;
@@ -1516,6 +1465,7 @@ void ATPSCPPCharacter::MulticastElim_Implementation()
 {
 	if (bEliminated) return;
 	bEliminated = true;
+	if (HasAuthority() && Combat) Combat->ClearReserves();
 
 	// Stop movement and input so the eliminated character cannot keep acting
 	GetCharacterMovement()->DisableMovement();

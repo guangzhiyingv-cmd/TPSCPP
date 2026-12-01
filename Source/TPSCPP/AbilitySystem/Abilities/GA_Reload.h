@@ -23,8 +23,15 @@ protected:
 
 	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
 
-	/** Moves reserve ammo into the magazine. */
-	void FinishReload();
+	TWeakObjectPtr<class AWeapon> ReloadWeapon;
+
+	double NextStepTime = 0.;
+	float RepeatDelay = 0.f;
+	float ExitDelay = 0.f;
+	void WaitForStep(float Duration, bool bExit = false);
+
+	UFUNCTION()
+	void OnExitFinished();
 
 	UFUNCTION()
 	void OnReloadDelayFinished();

@@ -265,6 +265,7 @@ void AWeapon::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeP
 
 	DOREPLIFETIME(AWeapon, WeaponState);
 	DOREPLIFETIME_CONDITION(AWeapon, Ammo, COND_OwnerOnly);
+	DOREPLIFETIME(AWeapon, CycleShotTime);
 	DOREPLIFETIME(AWeapon, PelletCount);
 	DOREPLIFETIME(AWeapon, PelletSpreadMaxAngleDegrees);
 	DOREPLIFETIME(AWeapon, CurrentPelletSpreadAngleDegrees);
@@ -367,7 +368,7 @@ void AWeapon::Fire(bool bPlay, const FVector& HitTarget)
 
 	if (bPlay)
 	{
-		if (FireAnim)
+		if (FireAnim && !UsesWeaponCycle())
 		{
 			TargetMesh->PlayAnimation(FireAnim, false);
 		}
@@ -377,28 +378,18 @@ void AWeapon::Fire(bool bPlay, const FVector& HitTarget)
 		//TargetMesh->Stop();
 	}
 
-	// Spawn and eject a casing at the AmmoEject socket when firing
-	if (bPlay && CasingClass && WeaponMesh)
+	if (bPlay && WeaponMesh && !UsesWeaponCycle())
 	{
-		const USkeletalMeshSocket* AmmoEjectSocket = WeaponMesh->GetSocketByName(FName("AmmoEject"));
-		if (AmmoEjectSocket)
-		{
-			FTransform SocketTransform = AmmoEjectSocket->GetSocketTransform(WeaponMesh);
-			ACasing* SpawnedCasing = GetWorld()->SpawnActor<ACasing>(
-				CasingClass,
-				SocketTransform.GetLocation(),
-				SocketTransform.GetRotation().Rotator());
-			if (SpawnedCasing)
-			{
-				SpawnedCasing->GetCasingMesh()->AddImpulse(
-					SocketTransform.GetRotation().GetAxisX() * EjectImpulseStrength);
-			}
-		}
+		EjectCasing(*WeaponMesh);
 	}
 }
 
 void AWeapon::OnRep_WeaponState()
 {
+	if (WeaponState == EWeaponState::EWS_Dropped && UsesWeaponCycle())
+	{
+		SampleCycleMesh(*WeaponMesh, WeaponData.Cycle.Delay + WeaponData.Cycle.Duration);
+	}
 	switch (WeaponState)
 	{
 	case EWeaponState::EWS_Equipped:
@@ -473,6 +464,10 @@ float AWeapon::GetTimeSinceLastInteractedWith() const
 
 void AWeapon::Dropped()
 {
+	if (UsesWeaponCycle())
+	{
+		SampleCycleMesh(*WeaponMesh, WeaponData.Cycle.Delay + WeaponData.Cycle.Duration);
+	}
 	SetWeaponState(EWeaponState::EWS_Dropped);
 	WeaponMesh->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
 	SetOwner(nullptr);
@@ -480,7 +475,15 @@ void AWeapon::Dropped()
 
 void AWeapon::SetAmmo(int32 NewAmmo)
 {
+	if (!HasAuthority()) return;
 	Ammo = FMath::Clamp(NewAmmo, 0, MagCapacity);
+	if (ATPSCPPCharacter* Holder = Cast<ATPSCPPCharacter>(GetOwner()))
+	{
+		if (UCombatComponent* Combat = Holder->GetCombat(); Combat && Combat->GetEquippedWeapon() == this)
+		{
+			Combat->SyncMagazineToOwner();
+		}
+	}
 }
 
 void AWeapon::OnRep_Ammo()
@@ -489,7 +492,7 @@ void AWeapon::OnRep_Ammo()
 	{
 		if (UCombatComponent* Combat = OwnerCharacter->GetCombat())
 		{
-			Combat->OnAmmoReplicated();
+			Combat->UpdateAmmoHUD();
 		}
 	}
 }

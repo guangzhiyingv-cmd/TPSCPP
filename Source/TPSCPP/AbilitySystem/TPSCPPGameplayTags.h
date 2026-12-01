@@ -41,6 +41,7 @@ namespace TPSCPPGameplayTags
 
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Cue_Character_Landing);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Cue_Weapon_Recoil);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Cue_Weapon_Cycle);
 
 	/** Gameplay cue: projectile impact against surfaces. */
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Cue_Weapon_Impact);

@@ -4,7 +4,7 @@
 
 ## 找到正在使用的武器数据
 
-武器优先读 `WeaponDataRow` 指定的表，缺省表为 `/Game/Data/DT_Weapons`；未指定行名时，以武器类名去掉末尾 `_C` 查行。缺表或缺行会输出错误。表行管理弹匣容量、换弹时长、伤害、射击间隔、散布、后坐力、ADS、准星、投射物、动画及特效等配置。弹匣当前余量属于武器实例，备弹属于角色。核对某把枪的实际参数应读取它使用的表行。[武器数据表](../../Content/Data/DT_Weapons.uasset) · [行结构](../../Source/TPSCPP/Weapon/WeaponData.h) · [加载规则](../../Source/TPSCPP/Weapon/Weapon.cpp)
+武器优先读 `WeaponDataRow` 指定的表，缺省表为 `/Game/Data/DT_Weapons`；未指定行名时，以武器类名去掉末尾 `_C` 查行。缺表或缺行会输出错误。表行管理弹匣容量、换弹时长、伤害、射击间隔、散布、后坐力、ADS、准星、投射物、动画及特效等配置。弹匣当前余量属于武器实例，角色按[弹种](Ammunition.md)分别携带备弹。核对某把枪的实际参数应读取它使用的表行。[武器数据表](../../Content/Data/DT_Weapons.uasset) · [行结构](../../Source/TPSCPP/Weapon/WeaponData.h) · [加载规则](../../Source/TPSCPP/Weapon/Weapon.cpp)
 
 | 现有武器蓝图 | 原生射击路径 | 关键配置或判定 |
 | --- | --- | --- |
@@ -31,9 +31,33 @@
 
 1. 本地战斗组件按屏幕准星求目标点。普通武器可按当前准星散布偏移采样，连发由本地 `FireDelay` 定时器驱动，弹匣打空后尝试换弹。
 2. 拥有者先播放开火表现和后坐力。非权威拥有者在 HUD 上预扣弹量，并发送 `ServerFire`。服务器取消进行中的换弹，尝试激活 `UGA_FireWeapon`；能力处理弹药消耗与射击冷却，时长通过 `Data.Cooldown` 传入。
-3. 服务器在激活成功的分支多播开火。监听主机在多播路径执行，已经预测过表现的拥有者跳过重复播放。服务器执行射线或生成投射物；复制回来的弹匣数用于清除本地预扣并更新 HUD。[战斗组件](../../Source/TPSCPP/Components/CombatComponent.cpp) · [开火能力](../../Source/TPSCPP/AbilitySystem/Abilities/GA_FireWeapon.cpp)
+3. 服务器在激活成功的分支多播开火。监听主机在多播路径执行，已经预测过表现的拥有者跳过重复播放。服务器执行射线或生成投射物；拥有者使用服务器确认的武器、弹量与请求编号，保留尚未确认的同枪预扣并更新 HUD。[战斗组件](../../Source/TPSCPP/Components/CombatComponent.cpp) · [开火能力](../../Source/TPSCPP/AbilitySystem/Abilities/GA_FireWeapon.cpp)
 
-换弹可由输入或空匣触发。满匣、已在换弹或有限弹药且无备弹时不启动；在 ADS 下先退出瞄准。拥有者可预播换弹蒙太奇。服务器能力持有 `State.Reloading`，按 `ReloadTime` 等待，完成时从备弹转入“缺口与剩余备弹的较小值”。无限弹药配置免除开火消耗，换弹完成时可直接补满。开火或掉落武器会取消进行中的换弹。[换弹能力](../../Source/TPSCPP/AbilitySystem/Abilities/GA_Reload.cpp) · [弹药消耗](../../Source/TPSCPP/AbilitySystem/Abilities/TPSCPPAbilityCost_WeaponAmmo.cpp)
+换弹可由输入或空匣触发。满匣、已在换弹或有限弹药且无备弹时不启动；在 ADS 下先退出瞄准。拥有者可预播换弹蒙太奇。服务器能力持有 `State.Reloading`，普通武器按 `ReloadTime` 等待，完成时按缺口和备弹结算。霰弹枪在每次送弹到位时结算一发，有弹即可开火中断。无限弹药配置免除开火与备弹消耗。[逐发装填的节奏和配置](Ammunition.md#霰弹枪逐发装填)开火或掉落武器会取消进行中的换弹。[换弹能力](../../Source/TPSCPP/AbilitySystem/Abilities/GA_Reload.cpp) · [弹药消耗](../../Source/TPSCPP/AbilitySystem/Abilities/TPSCPPAbilityCost_WeaponAmmo.cpp)
+
+## 98k 与霰弹枪的自动上膛
+
+两把枪从服务端确认开火时进入同一套武器实例上膛流程。武器表定义开火后等待、机械动作时长、抛壳时刻及参与动作的手。开火当帧扣除一发，下一发同时受射速与本次上膛完成时间约束。上膛期间的新开火输入不积压，ADS 保持当前相机，最后一发完成上膛后交给通用空仓换弹。掉落和换枪停止角色动作，武器实例保留本次上膛时间。
+
+第一人称和世界枪沿用已有机械动作轨道。98k 的右手去枪机握柄。第一人称枪身临时挂到本地持枪网格的根部，使用拉栓前记录的变换，右手回位后挂回右腕。世界枪使用右腕偏转前的姿势作为枪身参考，左手沿用护木握点。霰弹枪右手维持握把，左手跟随现有护木骨骼上的握点。服务端确认后观察者按服务器时间采样机械轨道。拥有者从预测开火开始播放，根据服务器时间限制下一发。
+
+| 武器 | 开火后等待 | 上膛时长 | 最早可再开火 |
+| --- | ---: | ---: | ---: |
+| 98k | 0.50 s | 0.92 s | 1.42 s |
+| 霰弹枪 | 0.14 s | 0.61 s | 0.75 s |
+
+`DT_Weapons` 的 `Cycle` 配置负责这些时序。已有武器的 `FireAnim` 提供机械骨骼轨道，Iris 的 `Cycle Weapon Hands` 在常规持枪 IK 之后处理上膛。98k 的枪机握点以 `Bolt` 骨骼为参考，霰弹枪使用挂在 `Clip_Bone` 上的 `LeftHandSocket`。
+
+### 上膛音效
+
+`DT_Weapons → Cycle.Sound` 为每把武器配置一条单声道机械音。上膛进入机械动作阶段时，本地执行 `Cue.Weapon.Cycle`。持枪玩家听到近身声，观察者听到从武器抛壳口发出的空间音，距离衰减由 `ATT_WeaponCycle` 配置。声音和机械骨骼共用开火时间戳，迟到的观察者从声音的对应进度开始播放。同一次上膛只发出一次音效。音效剪辑保留拉开、滑动和闭锁的机械声，开火和弹壳落地沿用各自的声音。
+
+| 武器 | 声音资产 | 剪辑对齐点（开火后） | Freesound 来源 |
+| --- | --- | --- | --- |
+| 98k | `S_Kar98k_BoltCycle` | 枪机到后端约 1.00 s，闭锁约 1.25 s | [EvanBoyerman · Regular Sniper Rifle Shot [w/ Bolt Reload] (Outdoor/Mixed)](https://freesound.org/people/EvanBoyerman/sounds/398348/) |
+| 霰弹枪 | `S_Shotgun_PumpCycle` | 护木后拉约 0.17 s，回到前端约 0.38 s | [Krovi · Shotgun Rack Sample.wav](https://freesound.org/people/Krovi/sounds/613801/) |
+
+两条素材均取自公开高质量预览，并以 48 kHz 单声道导入。98k 从约 0.94–1.70 s 取拉栓部分，分段对齐后端与闭锁。霰弹枪采用 B2，从约 0.14–0.60 s 取护木声，缩短前后两段之间的停顿。修改动画时序时，在音频编辑器里根据枪机或护木骨骼的新位置调整剪辑中的机械声。两个 SoundWave 均位于 `Content/Assets/Sound/WeaponCycle`。98k 的 CC BY 3.0 署名及两条素材的改动说明随打包版本分发。[署名文件](../../Content/Credits/ThirdPartyAudio.txt) · [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
 
 ## 按玩家看到的变化调参
 

@@ -44,6 +44,7 @@
 # Precompiled Assets
 SourceArt/**/*.png
 !SourceArt/UI/T_Kar98k_Reticle.png
+!SourceArt/AmmoPickups/T_Ammo*.png
 SourceArt/**/*.tga
 
 # Binary Files

@@ -95,6 +95,27 @@ class ATPSCPPCharacter : public ACharacter, public IAbilitySystemInterface
 	virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
 
 	mutable FRWLock RiflePoseLock;
+	struct FWeaponCycleView
+	{
+		TWeakObjectPtr<USkeletalMeshComponent> Gun;
+		TWeakObjectPtr<USkeletalMeshComponent> Body;
+		FName Socket;
+		FTransform RestAttachment = FTransform::Identity;
+		TOptional<FTransform> HeldGunInBody;
+		mutable TOptional<FTransform> AnchoredGun;
+		FWeaponCyclePose Pose;
+		FDelegateHandle BoneFinalized;
+	};
+
+	FWeaponCycleView WorldCycleView;
+	FWeaponCycleView LocalCycleView;
+	void UpdateWeaponCyclePresentation();
+	void UpdateWeaponCycleView(FWeaponCycleView& View, const AWeapon& Weapon,
+		USkeletalMeshComponent* Body, USkeletalMeshComponent* Gun, double Phase);
+	void ReleaseWeaponCycleView(FWeaponCycleView& View);
+	void FinalizeWeaponCycleView(bool bLocal);
+	FTransform GetWeaponRestAttachment(const USkeletalMeshComponent* Gun) const;
+
 	FRifleAimPose WorldRiflePose;
 	FRifleAimPose LocalRiflePose;
 	TOptional<FTransform> FirstPersonOpticalEyeInHold;
@@ -371,7 +392,8 @@ public:
 	bool IsReloading() const;
 
 	/** Plays or stops the reload montage locally. */
-	void PlayReloadMontage(bool bPlay, float ReloadTime);
+	void PlayReloadMontage(bool bPlay, float ReloadTime, float StartPosition = 0.f);
+	float GetActiveReloadPosition() const;
 
 	/** Client RPC: drop the locally predicted reload because the server refused it. */
 	UFUNCTION(Client, Reliable)
@@ -392,6 +414,8 @@ public:
 	USkeletalMeshComponent* GetViewModelWeapon() const { return ViewModelWeapon; }
 
 	bool ReadRifleAimPose(const USceneComponent* EvaluatedMesh, FRifleAimPose& OutPose) const;
+	bool ReadWeaponCyclePose(const USceneComponent* Body, FWeaponCyclePose& OutPose) const;
+	void SetWeaponCycleAnchor(const USceneComponent* Body, const FTransform& GunInBody) const;
 	bool IsShowingFirstPersonWeapon() const;
 	void OnEquippedWeaponChanged();
 
@@ -493,6 +517,9 @@ public:
 	/** Plays or stops the reload montage on every machine. */
 	UFUNCTION(NetMulticast, Reliable)
 	void MulticastPlayReloadMontage(bool bPlay, float ReloadTime);
+
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastFinishShellReload(AWeapon* Weapon);
 
 	/** Activates the reload ability on this character's ability system. */
 	UFUNCTION(BlueprintCallable, Category = "Abilities")
@@ -746,10 +773,6 @@ private:
 	UPROPERTY(EditAnywhere, Category = "PlayerStats", meta = (ClampMin = 1, AllowPrivateAccess = "true"))
 	float MaxHealth = 100.f;
 
-	/** Called when ReserveAmmo is replicated to this machine. */
-	UFUNCTION()
-	void OnRep_ReserveAmmo();
-
 	/** Timer handle for delayed destruction after elimination. */
 	FTimerHandle ElimTimer;
 
@@ -800,14 +823,6 @@ public:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
 	class ATPSCPPGameMode* GameModeRef;
-
-	/** Reserve ammo carried by the player, shared across reloads. */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_ReserveAmmo, Category = "PlayerStats")
-	int32 ReserveAmmo = 0;
-
-	/** Reserve ammo the player starts with on spawn. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PlayerStats", meta = (ClampMin = 0))
-	int32 StartingReserveAmmo = 120;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
 	class ATPSCPPPlayerState* PlayerStateRef;

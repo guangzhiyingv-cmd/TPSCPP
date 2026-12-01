@@ -1,0 +1,17 @@
+Third-party audio
+
+S_Kar98k_BoltCycle
+Regular Sniper Rifle Shot [w/ Bolt Reload] (Outdoor/Mixed) by EvanBoyerman
+https://freesound.org/people/EvanBoyerman/sounds/398348/
+Licensed under Creative Commons Attribution 3.0 Unported
+https://creativecommons.org/licenses/by/3.0/
+Adaptation for TPSCPP by the project contributors. Excerpted the bolt
+operation, adjusted timing, filtered and mixed to mono for the in-game
+chambering animation.
+
+S_Shotgun_PumpCycle
+Shotgun Rack Sample.wav by Krovi
+https://freesound.org/people/Krovi/sounds/613801/
+Released under CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/
+Excerpted and retimed for the in-game pump animation.

@@ -39,11 +39,15 @@ public:
 	/** Updates the ammo text in the player HUD. */
 	void UpdateAmmoHUD();
 
-	/** Called when the equipped weapon's ammo is replicated so the local prediction can resync. */
-	void OnAmmoReplicated();
-
-	/** Ammo the owning client optimistically spent since the last replicated ammo update. */
+	UFUNCTION(BlueprintPure, Category="Ammo")
+	int32 GetReserveAmmo(EAmmoType Type) const;
+	UFUNCTION(BlueprintPure, Category="Ammo")
 	int32 GetPredictedAmmo() const;
+	int32 AddReserveAmmo(EAmmoType Type, int32 Amount);
+	void SyncMagazineToOwner();
+	bool TransferReloadAmmo(AWeapon& Weapon);
+	void Interact();
+	class AAmmoPickup* FindAmmoPickup() const;
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
@@ -78,8 +82,21 @@ private:
 	bool bCanFire = true;
 	FTimerHandle FireTimer;
 
-	/** Rounds the owning client has optimistically spent since the last replicated ammo update. */
-	int32 PredictedAmmoCost = 0;
+	UPROPERTY(EditDefaultsOnly, Category="Ammo")
+	TMap<EAmmoType, FReserveAmmoRule> AmmoRules;
+	UPROPERTY(ReplicatedUsing=OnRep_Reserves)
+	TArray<int32> Reserves;
+	UFUNCTION()
+	void OnRep_Reserves();
+	void ClearReserves();
+
+	uint32 NextShot = 0;
+	uint32 ProcessedShot = 0;
+	TMap<uint32, TWeakObjectPtr<AWeapon>> PendingShots;
+	TWeakObjectPtr<AWeapon> ConfirmedWeapon;
+	int32 ConfirmedAmmo = 0;
+	UFUNCTION(Client, Reliable)
+	void ClientAmmoSnapshot(AWeapon* Weapon, int32 NewAmmo, uint32 ThroughShot);
 
 	/** True when the owning character runs on the authority. */
 	bool HasAuthority() const { return GetOwner() != nullptr && GetOwner()->HasAuthority(); }
@@ -89,7 +106,10 @@ private:
 	void FireTimerFinished();
 
 	UFUNCTION(Server,Reliable)
-	void ServerFire(bool bPressed, const FVector_NetQuantize& InHitTarget);
+	void ServerFire(AWeapon* ShotWeapon, uint32 ShotId, bool bPressed, const FVector_NetQuantize& InHitTarget);
+
+	UFUNCTION(Client, Reliable)
+	void ClientRejectCycleShot(AWeapon* ShotWeapon, float ReloadPosition = -1.f);
 
 	UFUNCTION(NetMulticast, Reliable)
 	void MulticastFire(bool bPressed, const FVector_NetQuantize& InHitTarget);

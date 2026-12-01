@@ -149,11 +149,23 @@ public:
 	 */
 	UFUNCTION(BlueprintPure, Category = "Animation")
 	class UAnimMontage* GetReloadMontage() const;
+	float GetReloadPlayRate(const UAnimMontage& Montage, float Duration) const;
+	bool GetShellReloadTiming(float& FirstSeat, float& Repeat, float& Exit) const;
 
 	UFUNCTION(BlueprintPure, Category = "Weapon Data")
 	const FWeaponData& GetWeaponData() const { return WeaponData; }
 
 	bool GetSupportHandTransform(FTransform& OutMeshSpace) const;
+	bool UsesWeaponCycle() const;
+	bool IsCycling() const;
+	float GetCycleTimeRemaining() const;
+	float GetShotInterval() const;
+	void BeginWeaponCycle();
+	void RejectPredictedCycle();
+	double GetCycleElapsed() const;
+	void SampleCycleMesh(USkeletalMeshComponent& Mesh, double Elapsed) const;
+	void UpdateCycleEffects(const USkeletalMeshComponent& Mesh, double Elapsed);
+
 
 	bool GetMuzzleTransform(const USkeletalMeshComponent* Mesh, ERelativeTransformSpace Space, FTransform& OutTransform) const;
 
@@ -192,6 +204,22 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Animation")
 	float GetTimeSinceLastInteractedWith() const;
 
+private:
+	double GetCycleClock() const;
+	void EjectCasing(const USkeletalMeshComponent& Mesh) const;
+
+	UPROPERTY(ReplicatedUsing = OnRep_CycleShotTime)
+	double CycleShotTime = -1.;
+
+	UFUNCTION()
+	void OnRep_CycleShotTime();
+
+	double PredictedCycleShotTime = -1.;
+	double CyclePresentationShotTime = -1.;
+	bool bCycleCasingEjected = true;
+	bool bCycleSoundPlayed = true;
+
+public:
 	/** World time this weapon was last equipped. */
 	double TimeLastEquipped = 0.0;
 
@@ -260,7 +288,7 @@ public:
 	int32 MagCapacity = 30;
 
 	/** Ammo currently loaded in the magazine. Replicated to the owning client. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, ReplicatedUsing = OnRep_Ammo, Category = "Ammo")
+	UPROPERTY(EditAnywhere, BlueprintSetter=SetAmmo, ReplicatedUsing = OnRep_Ammo, Category = "Ammo")
 	int32 Ammo = 30;
 
 	/** Time in seconds required to reload the magazine. */
@@ -271,11 +299,12 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ammo")
 	bool bInfiniteAmmo = false;
 
-	/** Called when Ammo or ReserveAmmo is replicated to this machine. */
+	/** Refreshes the HUD when the owning client receives magazine replication. */
 	UFUNCTION()
 	void OnRep_Ammo();
 
 	/** Sets the current magazine ammo on the server. */
+	UFUNCTION(BlueprintSetter)
 	void SetAmmo(int32 NewAmmo);
 
 	/** Playback speed of the ADS weapon raise timeline. */

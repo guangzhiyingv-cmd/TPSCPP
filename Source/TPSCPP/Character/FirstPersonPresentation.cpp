@@ -246,6 +246,8 @@ void ATPSCPPCharacter::UpdateScopeReticleVisibility(bool bShouldShow)
 
 void ATPSCPPCharacter::OnEquippedWeaponChanged()
 {
+    ReleaseWeaponCycleView(WorldCycleView);
+    ReleaseWeaponCycleView(LocalCycleView);
     AWeapon* PresentedWeapon = LocalScopeWeapon ? LocalScopeWeapon.Get() : FirstPersonWeapon.Get();
     if (!PresentedWeapon || PresentedWeapon == Combat->GetEquippedWeapon()) return;
     if (AimState == EAimState::ADS) DoADSEnd();
@@ -262,6 +264,7 @@ void ATPSCPPCharacter::SetFirstPersonPose(float Alpha)
 
 void ATPSCPPCharacter::ReleaseFirstPersonWeapon()
 {
+    ReleaseWeaponCycleView(LocalCycleView);
     if (!FirstPersonWeapon) return;
     FirstPersonWeapon->WeaponMesh->SetVisibility(true);
     ViewModelWeapon->AttachToComponent(FPS_Camera, FAttachmentTransformRules::SnapToTargetIncludingScale);

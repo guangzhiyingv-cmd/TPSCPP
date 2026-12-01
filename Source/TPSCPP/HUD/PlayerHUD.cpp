@@ -1,4 +1,6 @@
 #include "HUD/PlayerHUD.h"
+#include "Character/TPSCPPCharacter.h"
+#include "Weapon/AmmoPickup.h"
 #include "Engine/Texture2D.h"
 #include "Engine/Canvas.h"
 #include "HUD/CharacterOverlay.h"
@@ -8,6 +10,22 @@
 void APlayerHUD::DrawHUD()
 {
 	Super::DrawHUD();
+	if (const auto* Pawn = Cast<ATPSCPPCharacter>(GetOwningPawn()))
+	{
+		const UCombatComponent* Combat = Pawn->GetCombat();
+		if (Canvas && Combat && !Combat->GetOverlappingWeapon())
+		{
+			if (const AAmmoPickup* Box = Combat->FindAmmoPickup())
+			{
+				const FText Type = StaticEnum<EAmmoType>()->GetDisplayNameTextByValue(static_cast<int64>(Box->AmmoType));
+				const FText Prompt = FText::Format(NSLOCTEXT("Ammo", "Pickup", "Pick up {0} ammo  x{1}"), Type, FText::AsNumber(Box->Quantity));
+				const FString Label = Prompt.ToString();
+				float Width, Height;
+				GetTextSize(Label, Width, Height);
+				DrawText(Label, FLinearColor::White, (Canvas->ClipX - Width) * .5f, Canvas->ClipY * .65f);
+			}
+		}
+	}
 
 	if (!bShowCrosshair || !Canvas)
 	{

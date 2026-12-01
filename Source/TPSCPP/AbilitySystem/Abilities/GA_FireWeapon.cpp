@@ -23,6 +23,12 @@ UGA_FireWeapon::UGA_FireWeapon()
 
 void UGA_FireWeapon::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
 {
+	AWeapon* Weapon = GetEquippedWeapon();
+	if (!Weapon || Weapon->IsCycling())
+	{
+		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+		return;
+	}
 	// CommitAbility evaluates the cost gameplay effect and the additional costs (weapon ammo) and
 	// starts the fire cooldown. A failed commit means the shot is refused.
 	if (!CommitAbility(Handle, ActorInfo, ActivationInfo))
@@ -31,6 +37,7 @@ void UGA_FireWeapon::ActivateAbility(const FGameplayAbilitySpecHandle Handle, co
 		return;
 	}
 
+	Weapon->BeginWeaponCycle();
 	EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
 }
 
