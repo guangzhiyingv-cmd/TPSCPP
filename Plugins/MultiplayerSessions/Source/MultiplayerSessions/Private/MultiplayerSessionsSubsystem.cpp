@@ -184,8 +184,25 @@ void UMultiplayerSessionsSubsystem::OnJoinSessionComplete(FName SessionName, EOn
 // DestroySession
 // ========================================================================
 
+bool UMultiplayerSessionsSubsystem::HasRoomSession() const
+{
+    return IsSteamCodeGuest() || (SessionInterface.IsValid() && SessionInterface->GetNamedSession(NAME_GameSession));
+}
+
+bool UMultiplayerSessionsSubsystem::ResolveRoomAddress(FString& Address) const
+{
+    if (IsSteamCodeGuest()) { Address = CodeAddress; return !Address.IsEmpty(); }
+    return SessionInterface && SessionInterface->GetResolvedConnectString(NAME_GameSession, Address);
+}
+
 void UMultiplayerSessionsSubsystem::DestroySession()
 {
+    if (IsSteamCodeGuest())
+    {
+        LeaveCodeLobby();
+        MultiplayerOnDestroySessionComplete.Broadcast(true);
+        return;
+    }
     if (!SessionInterface.IsValid())
     {
         MultiplayerOnDestroySessionComplete.Broadcast(false);
@@ -198,6 +215,7 @@ void UMultiplayerSessionsSubsystem::DestroySession()
 
 void UMultiplayerSessionsSubsystem::OnDestroySessionComplete(FName SessionName, bool bWasSuccessful)
 {
+    if (SessionName != NAME_GameSession) return;
     if (SessionInterface.IsValid())
     {
         SessionInterface->ClearOnDestroySessionCompleteDelegate_Handle(DestroySessionCompleteDelegateHandle);

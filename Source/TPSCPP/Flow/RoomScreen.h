@@ -54,5 +54,4 @@ class URoomScreen : public UUserWidget
 	ATPSCPPPlayerController *Controller() const;
 	URoomDirectory *Directory() const;
 	void Refresh();
-	void NotifyLeave();
 };

@@ -92,18 +92,6 @@ void URoomScreen::ToggleLeave()
 		bConfirmLeave = !bConfirmLeave;
 }
 
-void URoomScreen::NotifyLeave()
-{
-	auto *PC = Controller();
-	if (PC->HasAuthority())
-	{
-		for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
-			if (auto *Other = Cast<ATPSCPPPlayerController>(It->Get()); Other && Other != PC)
-				Other->ClientReturnToMainMenuWithTextReason(FText::FromString(TEXT("房主已关闭房间")));
-	}
-	Directory()->Leave();
-}
-
 bool URoomScreen::Update()
 {
 	auto *PC = Controller();
@@ -113,6 +101,7 @@ bool URoomScreen::Update()
 	ERoomPage Next = ERoomPage::Hidden;
 	if (Menu)
 	{
+		Directory()->ResumeMenuAction();
 		Directory()->ConsumeLaunchInvite();
 		Next = bSearchPage ? ERoomPage::Search : ERoomPage::Home;
 	}
@@ -224,7 +213,7 @@ TSharedRef<SWidget> URoomScreen::Build()
 		                    .ContentPadding(0)
 		                    .OnClicked_Lambda([this]() {
 			                    bSearchPage = true;
-			                    Directory()->Browse();
+			                    Directory()->Browse({});
 			                    return FReply::Handled();
 		                    })[SNew(SBorder).BorderImage(&Glass).VAlign(VAlign_Center).Padding(FMargin(14, 8))[Lines]]];
 		Actions->AddSlot().FillWidth(1)[Button(TEXT("开始游戏"), [this]() { Directory()->QuickMatch(); }, true)];
@@ -272,7 +261,7 @@ TSharedRef<SWidget> URoomScreen::Build()
 		auto Column = SNew(SVerticalBox);
 		Line(Column, Label(Controller()->HasAuthority() ? TEXT("离开将关闭房间") : TEXT("离开当前房间？"), 24));
 		Line(Column, Button(TEXT("继续游戏"), [this]() { bConfirmLeave = false; }, true));
-		Line(Column, Button(TEXT("确认离开"), [this]() { NotifyLeave(); }));
+		Line(Column, Button(TEXT("确认离开"), [this]() { Directory()->Leave(); }));
 		Overlay->AddSlot().HAlign(HAlign_Center).VAlign(VAlign_Center)[Panel(Column, 330)];
 	}
 	return Overlay;
@@ -283,7 +272,7 @@ TSharedRef<SWidget> URoomScreen::RoomList()
 	auto Column = SNew(SVerticalBox);
 	Line(Column, Label(TEXT("房间搜索"), 30));
 	auto Actions = SNew(SHorizontalBox);
-	Actions->AddSlot().AutoWidth()[Button(TEXT("刷新"), [this]() { Directory()->Browse(); })];
+	Actions->AddSlot().AutoWidth()[Button(TEXT("刷新"), [this]() { Directory()->Browse({}); })];
 	Actions->AddSlot().AutoWidth()[Button(TEXT("创建公开房"), [this]() { Directory()->Create(false); })];
 	Actions->AddSlot().AutoWidth()[Button(TEXT("创建私人房"), [this]() { Directory()->Create(true); })];
 	Line(Column, Actions);

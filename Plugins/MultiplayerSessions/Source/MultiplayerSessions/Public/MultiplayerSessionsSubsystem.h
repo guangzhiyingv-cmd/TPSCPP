@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Containers/Ticker.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "Interfaces/OnlineSessionInterface.h"
 
@@ -36,6 +37,11 @@ public:
     void CreateSession(int32 NumPublicConnections, FString MatchType, bool bPrivate = false, FString RoomCode = {});
     void FindSessions(int32 MaxSearchResults, FString RoomCode = {}, bool bRoomsOnly = false);
     void JoinSession(const FOnlineSessionSearchResult& SessionResult);
+    bool HasRoomSession() const;
+    bool FindSteamRoomByCode(const FString& Code, TFunction<void(bool, uint64)> Complete);
+    void JoinSteamRoom(uint64 Lobby);
+    bool ResolveRoomAddress(FString& Address) const;
+    bool IsSteamCodeGuest() const { return JoinedCodeLobby != 0; }
     void DestroySession();
     void StartSession() {}
     IOnlineSessionPtr GetSessionInterface() const { return SessionInterface; }
@@ -55,6 +61,10 @@ protected:
 
 private:
     TSharedPtr<class FSteamRoomInvite> SteamInvite;
+    void LeaveCodeLobby();
+    uint64 JoinedCodeLobby = 0;
+    FString CodeAddress;
+    FTSTicker::FDelegateHandle SteamRequest;
     // Delegate handles
     FDelegateHandle CreateSessionCompleteDelegateHandle;
     FDelegateHandle FindSessionsCompleteDelegateHandle;

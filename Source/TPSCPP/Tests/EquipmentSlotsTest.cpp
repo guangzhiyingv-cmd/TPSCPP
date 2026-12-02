@@ -3,6 +3,8 @@
 #include "Editor.h"
 #include "InputKeyEventArgs.h"
 #include "EngineUtils.h"
+#include "GameFramework/SpringArmComponent.h"
+#include "Camera/CameraComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "PlayInEditorDataTypes.h"
 #include "Settings/LevelEditorPlaySettings.h"
@@ -78,14 +80,52 @@ public:
 		case 3:
 			if (Gun != FirstGun.Get()) return false;
 			Key(EKeys::MouseScrollUp, IE_Released);
+			if (!ShoulderStarted)
+			{
+				int32 I = 0;
+				for (auto* Pawn : {Guest, Host})
+				{
+					RestFOV[I] = Pawn->GetFollowCamera()->FieldOfView;
+					RestArm[I] = Pawn->GetCameraBoom()->TargetArmLength;
+					RestOffset[I] = Pawn->GetCameraBoom()->SocketOffset;
+					RestSpeed[I++] = Pawn->GetCharacterMovement()->MaxWalkSpeed;
+				}
+				Key(EKeys::RightMouseButton);
+				Host->DoShoulderAimStart();
+				ShoulderStarted = true;
+				Stamp = Now;
+				return false;
+			}
+			if (Now - Stamp < .75) return false;
+			if (Guest->GetAimState() != EAimState::Shoulder || Host->GetAimState() != EAimState::Shoulder ||
+				FMath::IsNearlyEqual(Guest->GetCameraBoom()->TargetArmLength, RestArm[0]) ||
+				FMath::IsNearlyEqual(Host->GetCameraBoom()->TargetArmLength, RestArm[1]))
+				return Failed(TEXT("Both cameras must enter shoulder before selecting slot 3"));
 			Key(EKeys::Three);
+			Host->GetCombat()->SelectThrowable();
 			break;
-		case 4:
+		case 4: {
 			if (!Gear->GetHeldGrenade() || Gun) return false;
+			if (Now - Stamp < 1.) return false;
+			int32 CameraIndex = 0;
+			for (auto* Pawn : {Guest, Host})
+			{
+				const int32 I = CameraIndex++;
+				if (Pawn->GetAimState() != EAimState::Hipfire || !FMath::IsNearlyEqual(Pawn->GetCameraBoom()->TargetArmLength, RestArm[I], .1f) ||
+					!Pawn->GetCameraBoom()->SocketOffset.Equals(RestOffset[I], .1f) ||
+					!FMath::IsNearlyEqual(Pawn->GetFollowCamera()->FieldOfView, RestFOV[I], .1f) ||
+					!FMath::IsNearlyEqual(Pawn->GetCharacterMovement()->MaxWalkSpeed, RestSpeed[I], .1f))
+					return Failed(*FString::Printf(TEXT("%s after slot 3: aim %d, arm %.1f -> %.1f, offset %s -> %s, speed %.1f -> %.1f"),
+						I == 0 ? TEXT("Guest") : TEXT("Host"), int32(Pawn->GetAimState()), RestArm[I], Pawn->GetCameraBoom()->TargetArmLength,
+						*RestOffset[I].ToString(), *Pawn->GetCameraBoom()->SocketOffset.ToString(), RestSpeed[I], Pawn->GetCharacterMovement()->MaxWalkSpeed));
+			}
+			Key(EKeys::RightMouseButton, IE_Released);
+			Host->GetCombat()->SelectPrimary();
 			Test.TestEqual(TEXT("Selection alone preserves quantity"), PS->ThrowableRemaining, 1);
 			Key(EKeys::Three, IE_Released);
 			Key(EKeys::MouseScrollDown);
 			break;
+		}
 		case 5:
 			if (Gear->GetHeldGrenade() || Gun != FirstGun.Get()) return false;
 			Key(EKeys::MouseScrollDown, IE_Released);
@@ -179,6 +219,9 @@ private:
 	int32 Step = 0, InitialAmmo = 0;
 	double Stamp = 0, Deadline = 0, HoldDeadline = 0, Started = FPlatformTime::Seconds();
 	FVector ReleasePosition;
+	bool ShoulderStarted = false;
+	float RestArm[2]{}, RestSpeed[2]{}, RestFOV[2]{};
+	FVector RestOffset[2]{};
 	float ScoreBeforeCook = 0;
 	TWeakObjectPtr<AWeapon> FirstGun;
 	TWeakObjectPtr<AHandGrenade> Live;

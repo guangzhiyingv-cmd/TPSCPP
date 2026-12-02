@@ -6,6 +6,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "AbilitySystem/TPSCPPAbilitySystemComponent.h"
 #include "Flow/RoomDirectory.h"
+#include "Weapon/AmmoPickup.h"
 
 bool ATPSCPPGameMode::IsRoom() const
 {
@@ -145,12 +146,42 @@ void ATPSCPPGameMode::FinishRestartPlayer(AController *PC, const FRotator &Rotat
 	}
 }
 
+AWeapon* ATPSCPPGameMode::TakeMapGun(AWeapon& Source)
+{
+	// Keep the authored placement intact. Only the carried copy can be dropped, stowed or destroyed.
+	if (!IsRoom() || !Source.IsNetStartupActor()) return &Source;
+	if (Source.IsHidden()) return nullptr;
+	FActorSpawnParameters Spawn;
+	Spawn.Template = &Source;
+	Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	AWeapon* Gun = GetWorld()->SpawnActor<AWeapon>(Source.GetClass(), Source.GetActorTransform(), Spawn);
+	if (!ensure(Gun)) return nullptr;
+	RoundWeapons.Add(Gun);
+	TakenMapGuns.Add(&Source);
+	Source.SetMapPickupAvailable(false);
+	return Gun;
+}
+
+void ATPSCPPGameMode::RememberAmmoBox(AAmmoPickup& Box)
+{
+	if (!UsedAmmoBoxes.Contains(&Box)) UsedAmmoBoxes.Add(&Box, Box.Quantity);
+}
+
+void ATPSCPPGameMode::RestoreMapPickups()
+{
+	for (const auto& Source : TakenMapGuns)
+		if (Source.IsValid()) Source->SetMapPickupAvailable(true);
+	for (const auto& Entry : UsedAmmoBoxes)
+		if (Entry.Key.IsValid()) Entry.Key->SetMapQuantity(Entry.Value);
+	TakenMapGuns.Reset();
+	UsedAmmoBoxes.Reset();
+}
+
 void ATPSCPPGameMode::ResetRoomRound()
 {
 	auto *GS = GetGameState<ATPSCPPGameState>();
-	for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
-	{
-		if (auto *PS = It->Get()->GetPlayerState<ATPSCPPPlayerState>())
+	auto ResetPlayer = [](APlayerState* Player) {
+		if (auto* PS = Cast<ATPSCPPPlayerState>(Player); IsValid(PS))
 		{
 			PS->SetScore(0);
 			PS->Defeats = 0;
@@ -158,11 +189,14 @@ void ATPSCPPGameMode::ResetRoomRound()
 			PS->bEditingLoadout = false;
 			PS->RespawnAt = 0;
 		}
-	}
+	};
+	for (const auto& Player : GS->PlayerArray) ResetPlayer(Player);
+	for (const auto& Player : InactivePlayerArray) ResetPlayer(Player);
 	for (const auto &Weapon : RoundWeapons)
 		if (Weapon.IsValid())
 			Weapon->Destroy();
 	RoundWeapons.Reset();
+	RestoreMapPickups();
 	GS->UpdateTopKiller();
 	GS->ReadyDeadline = 0;
 	bPostMatchStarted = false;

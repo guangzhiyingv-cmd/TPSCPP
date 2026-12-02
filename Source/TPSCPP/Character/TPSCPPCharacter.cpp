@@ -272,6 +272,7 @@ void ATPSCPPCharacter::PostInitializeComponents()
 		ProgressUpdate.BindUFunction(this, FName("CameraTimelineUpdate"));
 		CameraTimeline->AddInterpFloat(CameraCurveFloat, ProgressUpdate);
 		CameraTimeline->SetLooping(false);
+		CameraTimelineUpdate(CameraCurveFloat->GetFloatValue(0.f));
 
 		FOnTimelineEvent Finished;
 		Finished.BindUFunction(this, FName("CameraTimelineFinished"));
@@ -813,24 +814,11 @@ void ATPSCPPCharacter::DoShoulderAimEnd()
 
 	AimState = EAimState::Hipfire;
 	SyncAimStateTags();
-	if (HasEquippedWeapon())
-	{
-		GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
-		CameraTimeline->SetPlayRate(1.f);
-		CameraTimeline->Reverse();
-		if (!HasAuthority())
-		{
-			Server_SetAimState(EAimState::Hipfire);
-		}
-	}
-	else
-	{
-		SetMovementFacing(true);
-		if (!HasAuthority())
-		{
-			Server_SetAimState(EAimState::Hipfire);
-		}
-	}
+	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+	CameraTimeline->SetPlayRate(1.f);
+	CameraTimeline->Reverse();
+	if (!HasEquippedWeapon()) SetMovementFacing(true);
+	if (!HasAuthority()) Server_SetAimState(EAimState::Hipfire);
 }
 
 void ATPSCPPCharacter::DoADSStart()

@@ -8,9 +8,12 @@
 #include "Containers/Ticker.h"
 #include "Engine/Engine.h"
 #include "Engine/NetDriver.h"
+#include "Engine/NetConnection.h"
+#include "Net/DataChannel.h"
 
 namespace
 {
+const FString HostClosedRoom = TEXT("TPSCPP.RoomClosed");
 FString Field(const FOnlineSession &Session, FName Key)
 {
 	FString Value;
@@ -41,11 +44,13 @@ void URoomDirectory::Initialize(FSubsystemCollectionBase &Collection)
 	if (auto Sessions = Service->GetSessionInterface())
 		InviteHandle = Sessions->AddOnSessionUserInviteAcceptedDelegate_Handle(
 		    FOnSessionUserInviteAcceptedDelegate::CreateUObject(this, &ThisClass::Accepted));
+	TravelFailureHandle = GEngine->OnTravelFailure().AddUObject(this, &ThisClass::OnTravelFailure);
 	FailureHandle = GEngine->OnNetworkFailure().AddUObject(this, &ThisClass::OnNetworkFailure);
 }
 
 void URoomDirectory::Deinitialize()
 {
+	GEngine->OnTravelFailure().Remove(TravelFailureHandle);
 	GEngine->OnNetworkFailure().Remove(FailureHandle);
 	FTSTicker::GetCoreTicker().RemoveTicker(TickHandle);
 	FTSTicker::GetCoreTicker().RemoveTicker(DeadlineHandle);
@@ -62,13 +67,58 @@ void URoomDirectory::Deinitialize()
 	Super::Deinitialize();
 }
 
-void URoomDirectory::OnNetworkFailure(UWorld *World, UNetDriver *, ENetworkFailure::Type, const FString &Error)
+void URoomDirectory::OnNetworkFailure(UWorld* World, UNetDriver* Driver, ENetworkFailure::Type, const FString& Error)
 {
-	if (!World || World != GetWorld() || (World->GetNetMode() != NM_Client && Action != EAction::Travel))
-		return;
-	Finish(FString(TEXT("连接已断开 · ")) + Error);
-	if (auto Sessions = Service->GetSessionInterface(); Sessions && Sessions->GetNamedSession(NAME_GameSession))
+	if (!World && Driver)
+	{
+		const FWorldContext* Context = GEngine->GetWorldContextFromPendingNetGameNetDriver(Driver);
+		if (!Context || Context->OwningGameInstance != GetGameInstance()) return;
+		World = Context->World();
+	}
+	if (!World || World != GetWorld() || (Action != EAction::Travel && World->GetNetMode() != NM_Client)) return;
+	if (Driver && Driver->NetDriverName != NAME_GameNetDriver && Driver->NetDriverName != NAME_PendingNetDriver) return;
+	Recover(Error == HostClosedRoom ? TEXT("房主已关闭房间") : TEXT("连接已断开 · ") + Error);
+}
+
+void URoomDirectory::OnTravelFailure(UWorld* World, ETravelFailure::Type, const FString& Error)
+{
+	if (World && World == GetWorld() && Action == EAction::Travel)
+		Recover(TEXT("进入房间失败 · ") + Error);
+}
+
+bool URoomDirectory::IsReturningToMenu() const
+{
+	const UWorld* World = GetWorld();
+	return Action == EAction::Recover || (World && World == DepartingWorld.Get() &&
+		Action == EAction::Idle && World->GetNetMode() == NM_Client);
+}
+
+void URoomDirectory::OnRoomClosed(const FText& Reason)
+{
+	Recover(Reason.ToString());
+}
+
+void URoomDirectory::Recover(const FString& Message)
+{
+	if (Action == EAction::Leave || Action == EAction::Recover || DepartingWorld.Get() == GetWorld()) return;
+	DepartingWorld = GetWorld();
+	Finish(Message);
+	Rooms.Reset();
+	if (Service->HasRoomSession())
+	{
+		Action = EAction::Recover;
 		Service->DestroySession();
+	}
+}
+
+void URoomDirectory::ResumeMenuAction()
+{
+	if (Action == EAction::Idle && PendingMenuAction)
+	{
+		auto Next = MoveTemp(PendingMenuAction);
+		PendingMenuAction = nullptr;
+		Next();
+	}
 }
 
 bool URoomDirectory::Busy() const
@@ -93,6 +143,7 @@ void URoomDirectory::Finish(const FString &Message)
 
 void URoomDirectory::QuickMatch()
 {
+	if (Action == EAction::Recover) { PendingMenuAction = [this] { QuickMatch(); }; return; }
 	if (Busy())
 		return;
 	Action = EAction::Quick;
@@ -115,6 +166,7 @@ void URoomDirectory::QuickMatch()
 
 void URoomDirectory::Browse(const FString &Input)
 {
+	if (Action == EAction::Recover) { PendingMenuAction = [this, Input] { Browse(Input); }; return; }
 	if (Busy())
 		return;
 	PendingCode = Input.TrimStartAndEnd();
@@ -133,6 +185,20 @@ void URoomDirectory::Search()
 	bSearchInFlight = true;
 	Rooms.Reset();
 	++Revision;
+	if (Action == EAction::Code && Service->FindSteamRoomByCode(PendingCode, [Weak = TWeakObjectPtr(this)](bool Success, uint64 Lobby) {
+		auto* Self = Weak.Get();
+		if (!Self || Self->Action != EAction::Code) return;
+		Self->bSearchInFlight = false;
+		if (Self->bCancelled) Self->Finish(TEXT("已取消搜索"));
+		else if (!Success) Self->Finish(TEXT("Steam 房间号搜索失败"));
+		else if (!Lobby) Self->Finish(TEXT("没有找到符合条件的房间"));
+		else
+		{
+			Self->Action = EAction::Join;
+			Self->Status = TEXT("正在加入房间…");
+			Self->Service->JoinSteamRoom(Lobby);
+		}
+	})) return;
 	Service->FindSessions(200, PendingCode, true);
 }
 
@@ -249,6 +315,7 @@ void URoomDirectory::Created(bool Success)
 		return;
 	}
 	Finish(TEXT("已创建房间，正在等待对手"));
+	DepartingWorld.Reset();
 	Action = EAction::Travel;
 	UGameplayStatics::OpenLevel(
 	    this, FName("/Game/Maps/GameLevel"), true,
@@ -269,7 +336,12 @@ void URoomDirectory::Accepted(bool Success, int32, FUniqueNetIdPtr, const FOnlin
 	const FString Pool = Field(Result.Session, TEXT("RoomPool"));
 	if (!Success || (Pool != TEXT("TPSPublic") && Pool != TEXT("TPSPrivate")))
 		return;
-	if (Busy() || (Service->GetSessionInterface() && Service->GetSessionInterface()->GetNamedSession(NAME_GameSession)))
+	if (IsReturningToMenu())
+	{
+		PendingMenuAction = [this, Result] { Accepted(true, 0, nullptr, Result); };
+		return;
+	}
+	if (Busy() || Service->HasRoomSession())
 	{
 		Status = TEXT("请先离开当前房间再接受邀请");
 		++Revision;
@@ -308,18 +380,21 @@ void URoomDirectory::Joined(EOnJoinSessionCompleteResult::Type Result)
 		Finish(TEXT("加入失败，房间可能已满或已关闭"));
 		return;
 	}
-	if (!Service->GetSessionInterface()->GetResolvedConnectString(NAME_GameSession, Address))
+	if (!Service->ResolveRoomAddress(Address))
 	{
-		Finish(TEXT("无法解析房间地址"));
-		Service->DestroySession();
+		DepartingWorld.Reset();
+		Recover(TEXT("无法解析房间地址"));
 		return;
 	}
 	Finish({});
+	DepartingWorld.Reset();
 	Action = EAction::Travel;
 	if (!PendingCode.IsEmpty())
 		Address += TEXT("?RoomTicket=") + PendingCode;
 	if (auto *PC = GetGameInstance()->GetFirstLocalPlayerController())
 		PC->ClientTravel(Address, TRAVEL_Absolute);
+	else
+		Recover(TEXT("缺少用于进入房间的本地玩家"));
 }
 
 void URoomDirectory::ArrivedInRoom()
@@ -341,7 +416,12 @@ void URoomDirectory::JoinByInvite(const FString &Code)
 {
 	if (!NumericCode(Code))
 		return;
-	if (Busy() || (Service->GetSessionInterface() && Service->GetSessionInterface()->GetNamedSession(NAME_GameSession)))
+	if (IsReturningToMenu())
+	{
+		PendingMenuAction = [this, Code] { JoinByInvite(Code); };
+		return;
+	}
+	if (Busy() || Service->HasRoomSession())
 	{
 		Status = TEXT("请先离开当前房间，再接受邀请");
 		++Revision;
@@ -352,7 +432,7 @@ void URoomDirectory::JoinByInvite(const FString &Code)
 
 void URoomDirectory::Invite()
 {
-	if (const auto *GS = GetWorld()->GetGameState<ATPSCPPGameState>(); GS && GS->RoomKind == ERoomKind::Private)
+	if (const auto *GS = GetWorld()->GetGameState<ATPSCPPGameState>(); GS && (GS->RoomKind == ERoomKind::Private || Service->IsSteamCodeGuest()))
 	{
 		if (!Service->ShowRoomInvite(GS->RoomCode))
 		{
@@ -374,7 +454,18 @@ void URoomDirectory::Leave()
 	if (Busy())
 		return;
 	Action = EAction::Leave;
-	if (auto Sessions = Service->GetSessionInterface(); Sessions && Sessions->GetNamedSession(NAME_GameSession))
+	if (GetWorld()->GetNetMode() == NM_ListenServer)
+	{
+		FString Reason = HostClosedRoom;
+		// Level teardown can close the control channel before queued actor RPCs are delivered.
+		for (UNetConnection* Peer : GetWorld()->GetNetDriver()->ClientConnections)
+		{
+			if (!Peer) continue;
+			FNetControlMessage<NMT_Failure>::Send(Peer, Reason);
+			Peer->FlushNet(true);
+		}
+	}
+	if (Service->HasRoomSession())
 		Service->DestroySession();
 	else
 		Destroyed(true);
@@ -382,6 +473,16 @@ void URoomDirectory::Leave()
 
 void URoomDirectory::Destroyed(bool Success)
 {
+	if (Action == EAction::Recover)
+	{
+		if (!Success)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("DestroySession failed after room disconnect; removing local registration"));
+			if (auto Sessions = Service->GetSessionInterface()) Sessions->RemoveNamedSession(NAME_GameSession);
+		}
+		Finish(Status);
+		return;
+	}
 	if (Action != EAction::Leave)
 		return;
 	if (!Success)

@@ -1,6 +1,7 @@
 #include "Components/CombatComponent.h"
 #include "Character/TPSCPPCharacter.h"
 #include "Weapon/AmmoPickup.h"
+#include "GameMode/TPSCPPGameMode.h"
 #include "TPSCPP.h"
 
 int32 UCombatComponent::GetReserveAmmo(EAmmoType Type) const
@@ -71,7 +72,9 @@ void UCombatComponent::Interact()
 	UE_LOG(LogTPSCPP, VeryVerbose, TEXT("Interact %s weapon=%s"), *GetNameSafe(GetOwner()), *GetNameSafe(OverlappingWeapon));
 	if (IsValid(OverlappingWeapon) && !OverlappingWeapon->GetOwner())
 	{
-		StorePickup(OverlappingWeapon);
+		auto* Mode = GetWorld()->GetAuthGameMode<ATPSCPPGameMode>();
+		AWeapon* Gun = Mode ? Mode->TakeMapGun(*OverlappingWeapon) : OverlappingWeapon;
+		if (Gun) StorePickup(Gun);
 	}
 	else if (AAmmoPickup* Pickup = FindAmmoPickup())
 	{

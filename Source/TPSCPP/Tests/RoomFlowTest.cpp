@@ -2,6 +2,10 @@
 
 #include "Misc/AutomationTest.h"
 #include "Editor.h"
+#include "EngineUtils.h"
+#include "Engine/NetDriver.h"
+#include "Engine/NetConnection.h"
+#include "Weapon/AmmoPickup.h"
 #include "PlayInEditorDataTypes.h"
 #include "Settings/LevelEditorPlaySettings.h"
 #include "Tests/AutomationEditorCommon.h"
@@ -116,6 +120,17 @@ class FCheckRoomRound : public IAutomationLatentCommand
 		case 5:
 			if (Public && Clients.Num() > 1 && !Clients[1]->GetFirstPlayerController()->GetPawn())
 				return false;
+			if (!Public && !CollectMapItems(Server, true)) return true;
+			if (Public)
+			{
+				auto* Leaving = Clients[1]->GetFirstPlayerController();
+				Returning = Leaving->GetGameInstance();
+				GuestAddress = Clients[1]->GetNetDriver()->ServerConnection->LowLevelGetRemoteAddress(true);
+				for (auto It = World->GetPlayerControllerIterator(); It; ++It)
+					if (It->Get()->PlayerState->GetPlayerId() == Leaving->PlayerState->GetPlayerId())
+						It->Get()->PlayerState->SetScore(29);
+				Leaving->ClientTravel(TEXT("/Game/Maps/MainMenu"), TRAVEL_Absolute);
+			}
 			Server->PlayerState->SetScore(Rules->KillLimit - 3);
 			Corpse = Client->GetPawn();
 			if (!DamageVictim(World, CPS, Server))
@@ -125,6 +140,14 @@ class FCheckRoomRound : public IAutomationLatentCommand
 		case 6:
 			if (CPS->RespawnAt <= 0)
 				return false;
+			if (!Public)
+			{
+				ATPSCPPCharacter* Observed = nullptr;
+				for (TActorIterator<ATPSCPPCharacter> It(Client->GetWorld()); It; ++It)
+					if (It->GetPlayerState() && It->GetPlayerState()->GetPlayerId() == Server->PlayerState->GetPlayerId()) Observed = *It;
+				auto* Gun = Observed ? Observed->GetCombat()->GetEquippedWeapon() : nullptr;
+				if (!Gun || Gun->GetClass() != Placement->GetClass() || Gun->IsHidden() || Gun->IsNetStartupActor()) return false;
+			}
 			Client->EditRoomLoadout(true, Selection);
 			Advance();
 			break;
@@ -148,6 +171,8 @@ class FCheckRoomRound : public IAutomationLatentCommand
 				if (Gun->GetClass() != Rules->Primaries[1].Weapon.LoadSynchronous())
 					return Fail(TEXT("Respawn did not apply selected rifle"));
 			}
+			if (Public && (Mode->InactivePlayerArray.Num() != 1 || Mode->InactivePlayerArray[0]->GetScore() != 29))
+				return Fail(TEXT("Leaving player's 29 kills were not cached"));
 			Corpse = Client->GetPawn();
 			if (!DamageVictim(World, CPS, Server))
 				return Fail(TEXT("Missing respawned server victim"));
@@ -187,7 +212,12 @@ class FCheckRoomRound : public IAutomationLatentCommand
 			{
 				auto* Duration = FindFProperty<FFloatProperty>(Mode->GetClass(), TEXT("MatchTime"));
 				if (!Duration) return Fail(TEXT("Could not configure the second round duration"));
-				Duration->SetPropertyValue_InContainer(Mode, 2.f);
+				Duration->SetPropertyValue_InContainer(Mode, 10.f);
+				if (Mode->InactivePlayerArray.Num() != 1 || Mode->InactivePlayerArray[0]->GetScore() != 0)
+					return Fail(TEXT("Offline score survived the round boundary"));
+				auto* Menu = Returning.IsValid() ? Returning->GetFirstLocalPlayerController() : nullptr;
+				if (!Menu) return Fail(TEXT("Missing disconnected guest menu controller"));
+				Menu->ClientTravel(GuestAddress, TRAVEL_Absolute);
 			}
 			Server->SubmitRoomReady(true, Selection);
 			Client->SubmitRoomReady(true, Selection);
@@ -195,19 +225,80 @@ class FCheckRoomRound : public IAutomationLatentCommand
 			break;
 		case 13:
 			if (!Client->GetPawn() || !Server->GetPawn()) return false;
-			if (!Public) Client->ClientTravel(TEXT("/Game/Maps/MainMenu"), TRAVEL_Absolute);
+			if (!Public)
+			{
+				if (!CollectMapItems(Server, false)) return true;
+				Client->ClientTravel(TEXT("/Game/Maps/MainMenu"), TRAVEL_Absolute);
+			}
+			else
+			{
+				auto* Rejoined = Returning.IsValid() ? Cast<ATPSCPPPlayerController>(Returning->GetFirstLocalPlayerController()) : nullptr;
+				if (!Rejoined || Rejoined->GetNetMode() != NM_Client || !Rejoined->PlayerState) return false;
+				if (!Rejoined->GetPawn()) { Rejoined->SubmitRoomReady(true, Selection); return false; }
+				if (Rejoined->PlayerState->GetScore() != 0 || !Mode->InactivePlayerArray.IsEmpty())
+					return Fail(TEXT("Rejoined guest must recover the cleared state"));
+				APlayerController* Attacker = nullptr;
+				for (auto It = World->GetPlayerControllerIterator(); It; ++It)
+					if (It->Get()->PlayerState->GetPlayerId() == Rejoined->PlayerState->GetPlayerId()) Attacker = It->Get();
+				if (!Attacker || !DamageVictim(World, CPS, Attacker) || Attacker->PlayerState->GetScore() != 1 || !Mode->IsMatchInProgress())
+					return Fail(TEXT("First kill after reconnect must score 1 and keep the match running"));
+			}
 			Advance();
 			break;
 		case 14:
 			if (Mode->GetMatchState() != MatchState::WaitingPostMatch) return false;
-			for (const auto& Row : GS->Standings)
-				if (Row.Kills != 0) return Fail(TEXT("Rematch inherited a score"));
+			int32 Total = 0;
+			for (const auto& Row : GS->Standings) Total += Row.Kills;
+			if (Total != 1) return Fail(TEXT("Rematch expected exactly one new kill"));
 			return GS->Standings.Num() == ExpectedClients + 1;
 		}
 		return false;
 	}
 
   private:
+	bool CollectMapItems(APlayerController* PC, bool First)
+	{
+		auto* Pawn = CastChecked<ATPSCPPCharacter>(PC->GetPawn());
+		auto* Gear = Pawn->GetCombat();
+		if (First)
+		{
+			for (TActorIterator<AAmmoPickup> It(PC->GetWorld()); It; ++It)
+				if (It->AmmoType == EAmmoType::Rifle && It->IsNetStartupActor()) { Box = *It; break; }
+			for (TActorIterator<AWeapon> It(PC->GetWorld()); It; ++It)
+				if (It->IsNetStartupActor() && !It->GetOwner() && !GetDefault<URoomRules>()->IsSidearm(**It))
+				{ Placement = *It; break; }
+			if (!Box.IsValid() || !Placement.IsValid()) { Fail(TEXT("Missing authored GameLevel pickups")); return false; }
+			BoxPosition = Box->GetActorLocation();
+			GunTransform = Placement->GetActorTransform();
+			BoxCount = Box->Quantity;
+			Magazine = Placement->Ammo;
+		}
+		if (!Box.IsValid() || Box->IsHidden() || Box->Quantity != BoxCount || !Box->GetActorLocation().Equals(BoxPosition) ||
+			!Placement.IsValid() || Placement->IsHidden() || !Placement->GetActorTransform().Equals(GunTransform) || PreviousCopy.IsValid())
+		{ Fail(TEXT("Round pickup or previous carried copy in wrong state")); return false; }
+		const int32 Before = Gear->GetReserveAmmo(Box->AmmoType);
+		Pawn->SetActorLocation(BoxPosition, false, nullptr, ETeleportType::TeleportPhysics);
+		Gear->SetOverlappingWeapon(nullptr);
+		Pawn->DoEquip();
+		if (Box->Quantity != 0 || !Box->IsHidden() || Gear->GetReserveAmmo(Box->AmmoType) - Before != BoxCount)
+		{ Fail(TEXT("Placed rifle ammo was not collected at initial quantity")); return false; }
+		Pawn->SetActorLocation(GunTransform.GetLocation(), false, nullptr, ETeleportType::TeleportPhysics);
+		Gear->SetOverlappingWeapon(Placement.Get());
+		Pawn->DoEquip();
+		auto* Held = Gear->GetEquippedWeapon();
+		if (!Held || Held->IsNetStartupActor() || Held == Placement.Get() || !Placement->IsHidden() || Held->GetClass() != Placement->GetClass() || Held->Ammo != Magazine)
+		{ Fail(TEXT("Placed gun could not be equipped in initial state")); return false; }
+		Held->SetAmmo(0);
+		PreviousCopy = Held;
+		return true;
+	}
+	TWeakObjectPtr<AAmmoPickup> Box;
+	TWeakObjectPtr<AWeapon> Placement, PreviousCopy;
+	FVector BoxPosition;
+	FTransform GunTransform;
+	int32 BoxCount = 0, Magazine = 0;
+	TWeakObjectPtr<UGameInstance> Returning;
+	FString GuestAddress;
 	bool DamageVictim(UWorld *World, const APlayerState *Remote, APlayerController *Attacker)
 	{
 		for (auto It = World->GetPlayerControllerIterator(); It; ++It)

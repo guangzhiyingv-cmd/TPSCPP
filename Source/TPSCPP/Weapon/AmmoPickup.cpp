@@ -65,10 +65,32 @@ void AAmmoPickup::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifet
 	DOREPLIFETIME(AAmmoPickup, Quantity);
 }
 
+void AAmmoPickup::SetMapQuantity(int32 Amount)
+{
+	if (Amount == 0 && Quantity > 0)
+	{
+		bPlacementWasAlwaysRelevant = bAlwaysRelevant;
+		bAlwaysRelevant = true;
+	}
+	else if (Amount > 0 && Quantity == 0) bAlwaysRelevant = bPlacementWasAlwaysRelevant;
+	Quantity = Amount;
+	SetActorHiddenInGame(Amount == 0);
+	PickupArea->SetCollisionEnabled(Amount > 0 ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
+	ForceNetUpdate();
+}
+
 void AAmmoPickup::Collect(UCombatComponent& Combat)
 {
 	if (!HasAuthority() || IsActorBeingDestroyed() || !PickupArea->IsOverlappingActor(Combat.GetOwner())) return;
-	Quantity -= Combat.AddReserveAmmo(AmmoType, Quantity);
+	const int32 Added = Combat.AddReserveAmmo(AmmoType, Quantity);
+	if (Added <= 0) return;
+	if (auto* Mode = GetWorld()->GetAuthGameMode<ATPSCPPGameMode>(); Mode && Mode->IsRoom() && IsNetStartupActor())
+	{
+		Mode->RememberAmmoBox(*this);
+		SetMapQuantity(Quantity - Added);
+		return;
+	}
+	Quantity -= Added;
 	if (Quantity == 0) Destroy();
 	else ForceNetUpdate();
 }

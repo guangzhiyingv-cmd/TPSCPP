@@ -70,7 +70,7 @@ void ATPSCPPPlayerController::ServerRoomEdit_Implementation(bool Editing, FRoomL
 void ATPSCPPPlayerController::ClientReturnToMainMenuWithTextReason_Implementation(const FText &Reason)
 {
 	auto *Directory = GetGameInstance()->GetSubsystem<URoomDirectory>();
-	Directory->Status = Reason.ToString();
+	Directory->OnRoomClosed(Reason);
 	Super::ClientReturnToMainMenuWithTextReason_Implementation(Reason);
 }
 

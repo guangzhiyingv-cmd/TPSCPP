@@ -229,6 +229,16 @@ void AWeapon::SetAreaSphereCollisionEnabled(bool bEnabled)
 	AreaSphere->SetCollisionEnabled(bEnabled ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
 }
 
+void AWeapon::SetMapPickupAvailable(bool Available)
+{
+	// A hidden placement must still replicate its visibility to players already in range.
+	if (!Available) bPlacementWasAlwaysRelevant = bAlwaysRelevant;
+	bAlwaysRelevant = Available ? bPlacementWasAlwaysRelevant : true;
+	SetActorHiddenInGame(!Available);
+	SetAreaSphereCollisionEnabled(Available);
+	ForceNetUpdate();
+}
+
 void AWeapon::BeginPlay()
 {
 	Super::BeginPlay();

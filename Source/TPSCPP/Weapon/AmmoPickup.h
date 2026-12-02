@@ -23,11 +23,13 @@ public:
 	int32 Quantity = 30;
 
 	void Collect(class UCombatComponent& Combat);
+	void SetMapQuantity(int32 Amount);
 
 	UPROPERTY(EditDefaultsOnly, Category="Appearance")
 	TObjectPtr<class UAmmoPickupArt> PickupArt;
 
 private:
+	bool bPlacementWasAlwaysRelevant = false;
 	UFUNCTION()
 	void ApplyAppearance();
 

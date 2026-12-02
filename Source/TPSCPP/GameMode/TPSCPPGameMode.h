@@ -31,6 +31,8 @@ public:
  void UpdateRoomWaiting();
  void ResetRoomRound();
  bool IsRoom() const;
+	class AWeapon* TakeMapGun(class AWeapon& Source);
+	void RememberAmmoBox(class AAmmoPickup& Box);
 
 protected:
 	virtual void Tick(float DeltaSeconds) override;
@@ -77,6 +79,9 @@ protected:
 
 private:
 	TArray<TWeakObjectPtr<class AWeapon>> RoundWeapons;
+	TArray<TWeakObjectPtr<class AWeapon>> TakenMapGuns;
+	TMap<TWeakObjectPtr<class AAmmoPickup>, int32> UsedAmmoBoxes;
+	void RestoreMapPickups();
 	bool bWarmupCountdownStarted = false;
 	float WarmupStartTime = 0.f;
 	float MatchStartTime = 0.f;

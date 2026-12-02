@@ -105,6 +105,7 @@ public:
 
 	/** Enable or disable the area sphere collision. */
 	void SetAreaSphereCollisionEnabled(bool bEnabled);
+	void SetMapPickupAvailable(bool Available);
 
 	/** Plays or stops the fire montage on the weapon mesh. */
 	UFUNCTION(BlueprintCallable, Category = "Animation")
@@ -207,6 +208,7 @@ public:
 	float GetTimeSinceLastInteractedWith() const;
 
 private:
+	bool bPlacementWasAlwaysRelevant = false;
 	double GetCycleClock() const;
 	void EjectCasing(const USkeletalMeshComponent& Mesh) const;
 

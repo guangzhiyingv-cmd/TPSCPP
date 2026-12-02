@@ -61,6 +61,8 @@ bool UMultiplayerSessionsSubsystem::ShowRoomInvite(const FString &RoomCode)
 
 void UMultiplayerSessionsSubsystem::Deinitialize()
 {
+	FTSTicker::GetCoreTicker().RemoveTicker(SteamRequest);
+	LeaveCodeLobby();
 	SteamInvite.Reset();
 	Super::Deinitialize();
 }
