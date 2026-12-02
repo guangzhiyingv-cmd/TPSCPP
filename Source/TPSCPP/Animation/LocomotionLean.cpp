@@ -1,5 +1,6 @@
 #include "Animation/TPSCPPAnimInstance.h"
 #include "Animation/AnimInstanceProxy.h"
+#include "Animation/WallTuckPose.h"
 #include "Character/TPSCPPCharacter.h"
 
 namespace
@@ -13,6 +14,7 @@ public:
 	{
 		FAnimInstanceProxy::PreEvaluateAnimation(Instance);
 		const auto* Character = Cast<ATPSCPPCharacter>(Instance->TryGetPawnOwner());
+		WallPose.Prepare(Character);
 		Angle = Character ? Character->GetLeanAngle() : 0.f;
 		if (Angle != 0.f)
 			Axis = Instance->GetSkelMeshComponent()->GetComponentTransform()
@@ -21,10 +23,14 @@ public:
 
 	bool Evaluate_WithRoot(FPoseContext& Output, FAnimNode_Base* Root) override
 	{
-		if (Angle == 0.f || Root != GetRootNode()) return false;
+		if ((Angle == 0.f && !WallPose.IsActive()) || Root != GetRootNode()) return false;
 		EvaluateAnimationNode_WithRoot(Output, Root);
-		Bend(Output.Pose, TEXT("spine_01"), .65f);
-		Bend(Output.Pose, TEXT("spine_03"), .35f);
+		WallPose.Apply(Output);
+		if (Angle != 0.f)
+		{
+			Bend(Output.Pose, TEXT("spine_01"), .65f);
+			Bend(Output.Pose, TEXT("spine_03"), .35f);
+		}
 		return true;
 	}
 
@@ -41,6 +47,7 @@ private:
 		Output[Spine].SetRotation((Rotation * Output[Spine].GetRotation()).GetNormalized());
 	}
 
+	FWallTuckPose WallPose;
 	float Angle = 0.f;
 	FVector Axis = FVector::ForwardVector;
 };

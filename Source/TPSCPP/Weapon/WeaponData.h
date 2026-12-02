@@ -89,6 +89,40 @@ struct FFirstPersonWeaponPoses
 	FTransform GripOffset;
 };
 
+UENUM(BlueprintType)
+enum class EWorldHoldContact : uint8
+{
+	Animation,
+	Stock,
+	ShoulderTube,
+	ClearanceOnly
+};
+
+USTRUCT(BlueprintType)
+struct FWorldWeaponFit
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	EWorldHoldContact Contact = EWorldHoldContact::Animation;
+
+	/** Move the right hand on the weapon in mesh space, preserving the wrist-to-gun attachment. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(Units="cm"))
+	FVector GripAdjustment = FVector::ZeroVector;
+
+	/** Contact on the rendered weapon, in mesh component space (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FVector ContactPoint = FVector::ZeroVector;
+
+	/** Offset along the weapon mesh X axis from the animated support socket. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(Units="cm"))
+	float SupportSlide = 0.f;
+
+	/** Support wrist on shoulder-carried weapons without a shared hand socket. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(EditCondition="Contact == EWorldHoldContact::ShoulderTube"))
+	FVector SupportWrist = FVector::ZeroVector;
+};
+
 USTRUCT(BlueprintType)
 struct TPSCPP_API FWeaponData : public FTableRowBase
 {
@@ -108,6 +142,9 @@ struct TPSCPP_API FWeaponData : public FTableRowBase
 	/** Rotation of the world weapon relative to the character's right-hand socket. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual")
 	FRotator WorldGripRotation = FRotator::ZeroRotator;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Visual")
+	FWorldWeaponFit WorldFit;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual")
 	TSoftObjectPtr<UAnimationAsset> FireAnim;

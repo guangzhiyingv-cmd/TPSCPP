@@ -19,6 +19,7 @@
 #include "PlayerController/TPSCPPPlayerController.h"
 #include "Net/UnrealNetwork.h"
 #include "Animation/AnimInstance.h"
+#include "Animation/AnimSequence.h"
 #include "UObject/UnrealType.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Damage/DamageZoneMultiplier.h"
@@ -73,6 +74,8 @@ ATPSCPPCharacter::ATPSCPPCharacter(const FObjectInitializer& ObjectInitializer)
 	CameraBoom->AddTickPrerequisiteActor(this);
 	static ConstructorHelpers::FObjectFinder<UCurveFloat> LeanCurve(TEXT("/Game/Assets/Curves/Cu_LeanEaseOut.Cu_LeanEaseOut"));
 	LeanBlendCurve = LeanCurve.Object;
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> Tuck(TEXT("/Game/Characters/Mannequins/Anims/Weapon/MM_Weapon_WallTuck_Additive.MM_Weapon_WallTuck_Additive"));
+	WallTuckSequence = Tuck.Object;
 	CameraBoom->TargetArmLength = NormalArmLength;
 	CameraBoom->SocketOffset = NormalSocketOffset;
 	CameraBoom->bUsePawnControlRotation = true;
@@ -247,6 +250,7 @@ void ATPSCPPCharacter::Tick(float DeltaTime)
 	UpdateRecoilReturn(DeltaTime);
 	UpdateCrouchPresentation(DeltaTime);
 	UpdateLean(DeltaTime);
+	UpdateWallTuck(DeltaTime);
 	UpdateWeaponCyclePresentation();
 	UpdateRifleAim(DeltaTime);
 }
@@ -620,7 +624,7 @@ void ATPSCPPCharacter::GetLeftHandSocketData(
 
 	AWeapon* Weapon = Combat->GetEquippedWeapon();
 	FTransform Grip;
-	if (!Weapon || !Weapon->GetSupportHandTransform(Grip))
+	if (!Weapon || !Weapon->GetWorldSupportHandTransform(Grip))
 	{
 		return;
 	}
@@ -1115,7 +1119,7 @@ void ATPSCPPCharacter::CameraTimelineUpdate(float Value)
 
 void ATPSCPPCharacter::CameraTimelineFinished()
 {
-	if (AimState == EAimState::ADS && bPendingADS && IsLocallyControlled())
+	if (AimState == EAimState::ADS && bPendingADS && IsLocallyControlled() && !IsWeaponObstructed())
 	{
 		bPendingADS = false;
 		AlignAimAtADSCameraCut();
@@ -1224,7 +1228,7 @@ void ATPSCPPCharacter::ADSWeaponTimelineUpdate(float Value)
 		Weapon->SetAimBlend(Value);
 
 		// The scope reticle is a hard gate: it only appears once the player is fully aimed.
-		UpdateScopeReticleVisibility(Value >= ScopeReticleShowBlend);
+		UpdateScopeReticleVisibility(Value >= ScopeReticleShowBlend && !IsWeaponObstructed());
 	}
 }
 
@@ -1352,6 +1356,7 @@ void ATPSCPPCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	// The owner drives its aim transition locally. An older shoulder update must not rewind a tap into ADS.
 	DOREPLIFETIME_CONDITION(ATPSCPPCharacter, AimState, COND_SkipOwner);
 	DOREPLIFETIME_CONDITION(ATPSCPPCharacter, RifleVisualTarget, COND_SkipOwner);
+	DOREPLIFETIME_CONDITION(ATPSCPPCharacter, ReplicatedWallTuck, COND_SimulatedOnly);
 	DOREPLIFETIME_CONDITION(ATPSCPPCharacter, bMovementFacing, COND_SimulatedOnly);
 	DOREPLIFETIME_CONDITION(ATPSCPPCharacter, bIsEquipped, COND_None);
 }

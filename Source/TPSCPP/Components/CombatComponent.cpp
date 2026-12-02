@@ -135,7 +135,13 @@ void UCombatComponent::AttachEquippedWeapon(USkeletalMeshComponent* CustomMesh) 
 		CustomMesh,
 		FAttachmentTransformRules::SnapToTargetNotIncludingScale,
 		Character->GetWeaponGripSocket());
-	EquippedWeapon->WeaponMesh->SetRelativeRotation(EquippedWeapon->GetWeaponData().WorldGripRotation);
+	const FWeaponData& Data = EquippedWeapon->GetWeaponData();
+	EquippedWeapon->WeaponMesh->SetRelativeRotation(Data.WorldGripRotation);
+	if (!Data.WorldFit.GripAdjustment.IsZero())
+	{
+		EquippedWeapon->WeaponMesh->AddWorldOffset(
+			EquippedWeapon->WeaponMesh->GetComponentTransform().TransformVector(-Data.WorldFit.GripAdjustment));
+	}
 }
 
 void UCombatComponent::DropEquippedWeapon()

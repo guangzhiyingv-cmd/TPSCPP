@@ -156,6 +156,7 @@ public:
 	const FWeaponData& GetWeaponData() const { return WeaponData; }
 
 	bool GetSupportHandTransform(FTransform& OutMeshSpace) const;
+	bool GetWorldSupportHandTransform(FTransform& OutMeshSpace) const;
 	bool UsesWeaponCycle() const;
 	bool IsCycling() const;
 	float GetCycleTimeRemaining() const;
@@ -167,6 +168,7 @@ public:
 	void UpdateCycleEffects(const USkeletalMeshComponent& Mesh, double Elapsed);
 
 
+	bool GetObstructedShotMuzzle(FTransform& Muzzle) const;
 	bool GetMuzzleTransform(const USkeletalMeshComponent* Mesh, ERelativeTransformSpace Space, FTransform& OutTransform) const;
 
 	/** Shotguns disable screen-space aim spread so all pellets share the exact screen center. */

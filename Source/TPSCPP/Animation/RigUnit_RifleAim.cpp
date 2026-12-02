@@ -52,7 +52,37 @@ FRigUnit_RifleAim_Execute()
 	else if (!Pose.bFirstPerson)
 	{
 		if (Pose.AimWeight <= UE_SMALL_NUMBER) return;
-		Aim = FQuat::Slerp(FQuat::Identity, AimAboutPivot(Pose.MuzzleInWrist * Hand, Pivot, Pose.Target), Pose.AimWeight);
+		const FTransform Muzzle = Pose.MuzzleInWrist * Hand;
+		Aim = FQuat::Slerp(FQuat::Identity, AimAboutPivot(Muzzle, Pivot, Pose.Target), Pose.AimWeight);
+		if (Pose.ContactInWrist)
+		{
+			const FVector Left = Hierarchy->GetGlobalTransform(FRigElementKey(TEXT("Left-arm"), ERigElementType::Bone)).GetLocation();
+			const FVector Chest = Hierarchy->GetGlobalTransform(FRigElementKey(TEXT("Chest"), ERigElementType::Bone)).GetLocation();
+			const FVector Neck = Hierarchy->GetGlobalTransform(FRigElementKey(TEXT("Neck"), ERigElementType::Bone)).GetLocation();
+			const FVector Right = (Pivot - Left).GetSafeNormal();
+			const FVector Forward = FVector::CrossProduct(Right, Neck - Chest).GetSafeNormal();
+			const FVector Up = FVector::CrossProduct(Forward, Right);
+			const FVector Offset = Pose.bShoulderTube ? TubeShoulderOffset : StockShoulderOffset;
+			const FVector Anchor = Pivot + Forward * Offset.X + Right * Offset.Y + Up * Offset.Z;
+			const FVector Normal = Pose.bShoulderTube ? Up : Forward;
+			const FVector Contact = Hand.TransformPosition(*Pose.ContactInWrist);
+			const FVector AimedContact = Pivot + Aim.RotateVector(Contact - Pivot);
+			const FVector Gap = Anchor - AimedContact;
+			FVector Clearance = Normal * FMath::Max(0., FVector::DotProduct(Gap, Normal));
+			if (Pose.bShoulderTube)
+			{
+				Clearance += Right * FMath::Max(0., FVector::DotProduct(Gap, Right));
+			}
+			const FVector Move = FMath::Lerp(Clearance, Gap, Pose.ShoulderWeight) * Pose.AimWeight;
+			if (!Move.IsNearlyZero())
+			{
+				Pivot = Contact;
+				TargetPivot = AimedContact + Move;
+				FTransform Shifted = Muzzle;
+				Shifted.AddToTranslation(TargetPivot - Contact);
+				Aim = FQuat::Slerp(FQuat::Identity, AimAboutPivot(Shifted, TargetPivot, Pose.Target), Pose.AimWeight);
+			}
+		}
 	}
 
 	if (bSway)

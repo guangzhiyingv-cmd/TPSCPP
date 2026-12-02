@@ -46,6 +46,7 @@ protected:
 
 	/** Returns the world-space MuzzleFlash socket location, or the mesh location as a fallback. */
 	FVector GetMuzzleLocation() const;
+	void GetShotRay(const FVector& HitTarget, FVector& Start, FVector& Direction, float& Distance) const;
 
 	/**
 	 * Executes one authoritative hit-scan trace and applies its damage. Returns true when something

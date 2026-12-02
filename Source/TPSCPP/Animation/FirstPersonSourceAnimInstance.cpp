@@ -1,5 +1,7 @@
 #include "Animation/FirstPersonSourceAnimInstance.h"
 #include "Animation/AnimInstanceProxy.h"
+#include "Animation/WallTuckPose.h"
+#include "Character/TPSCPPCharacter.h"
 #include "Animation/AnimationPoseData.h"
 #include "Animation/AnimSequence.h"
 #include "AnimationRuntime.h"
@@ -12,6 +14,7 @@ struct FFirstPersonSourceProxy : public FAnimInstanceProxy
     {
         FAnimInstanceProxy::PreUpdate(Instance, DeltaSeconds);
         auto& Anim = *CastChecked<UFirstPersonSourceAnimInstance>(Instance);
+        WallPose.Prepare(Cast<ATPSCPPCharacter>(Instance->TryGetPawnOwner()));
         const float Alpha = Anim.Progress;
         Base = Anim.Poses.Raise;
         if (Alpha >= 1.f) Base = Anim.Poses.Hold;
@@ -35,6 +38,7 @@ struct FFirstPersonSourceProxy : public FAnimInstanceProxy
         if (!Base) return true;
         FAnimationPoseData Pose(Output);
         Base->GetAnimationPose(Pose, FAnimExtractContext(double(BaseTime)));
+        WallPose.Apply(Output);
         if (Fire && ShotTime >= 0.f && Fire->IsValidAdditive())
         {
             FPoseContext Additive(Output, true);
@@ -47,6 +51,7 @@ struct FFirstPersonSourceProxy : public FAnimInstanceProxy
         return true;
     }
 
+    FWallTuckPose WallPose;
     UAnimSequence* Base = nullptr;
     UAnimSequence* Fire = nullptr;
     float BaseTime = 0.f;

@@ -33,6 +33,30 @@ void APlayerHUD::DrawHUD()
 	}
 	const FVector2D Center(Canvas->ClipX * 0.5f, Canvas->ClipY * 0.5f);
 
+	if (const auto* Pawn = Cast<ATPSCPPCharacter>(GetOwningPawn()); Pawn && Pawn->IsWeaponObstructed())
+	{
+		const float Radius = FMath::Clamp(Canvas->ClipY * .016f, 7.f, 22.f);
+		auto DrawMark = [&](FLinearColor Color, float Width)
+		{
+			constexpr int32 Segments = 32;
+			FVector2D Previous = Center + FVector2D(Radius, 0.f);
+			for (int32 Index = 1; Index <= Segments; ++Index)
+			{
+				const float Angle = 2.f * PI * Index / Segments;
+				const FVector2D Next = Center + Radius * FVector2D(FMath::Cos(Angle), FMath::Sin(Angle));
+				DrawLine(Previous.X, Previous.Y, Next.X, Next.Y, Color, Width);
+				Previous = Next;
+			}
+			const float D = Radius * .42f;
+			DrawLine(Center.X-D, Center.Y-D, Center.X+D, Center.Y+D, Color, Width);
+			DrawLine(Center.X-D, Center.Y+D, Center.X+D, Center.Y-D, Color, Width);
+		};
+		const float Width = FMath::Max(1.5f, Radius * .15f);
+		DrawMark(FLinearColor::Black, Width + 2.f);
+		DrawMark(FLinearColor::White, Width);
+		return;
+	}
+
 	DrawCrosshairTexture(HUDPackage.CrosshairCenter, Center, FVector2D::ZeroVector);
 	DrawCrosshairTexture(HUDPackage.CrosshairLeft, Center, FVector2D(-HUDPackage.CrosshairSpread, 0.f));
 	DrawCrosshairTexture(HUDPackage.CrosshairRight, Center, FVector2D(HUDPackage.CrosshairSpread, 0.f));

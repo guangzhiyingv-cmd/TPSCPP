@@ -21,11 +21,12 @@ void AProjectileWeapon::Fire(bool bPlay, const FVector& HitTarget)
 
 	APawn* InstigatorPawn = Cast<APawn>(GetOwner());
 	FTransform SocketTransform;
-	if (GetMuzzleTransform(GetWeaponMesh(), RTS_World, SocketTransform))
+	const bool bWallShot = GetObstructedShotMuzzle(SocketTransform);
+	if (bWallShot || GetMuzzleTransform(GetWeaponMesh(), RTS_World, SocketTransform))
 	{
 		//From muzzle flash socket to hit location from TraceUnderCrosshairs
 		FVector ToTarget = HitTarget - SocketTransform.GetLocation();
-		FRotator TargetRotation = ToTarget.Rotation();
+		const FRotator TargetRotation = bWallShot ? SocketTransform.Rotator() : ToTarget.Rotation();
 		if (ProjectileClass)
 		{
 			FActorSpawnParameters SpawnParams;

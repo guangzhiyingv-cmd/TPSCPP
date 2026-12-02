@@ -46,5 +46,12 @@ void ATPSCPPCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 		FPS_Camera->SetWorldLocation(NeutralEye + GetLeanEyeOffset(NeutralEye));
 	}
 	Super::CalcCamera(DeltaTime, OutResult);
+	if (WallCameraRemaining > 0.f && FollowCamera->IsActive())
+	{
+		WallCameraRemaining = FMath::Max(0.f, WallCameraRemaining - DeltaTime);
+		const FVector Start = GetActorLocation() + FRotator(0., OutResult.Rotation.Yaw, 0.).RotateVector(WallCameraStart);
+		OutResult.Location = FMath::Lerp(OutResult.Location, Start,
+			FMath::SmoothStep(0.f, WallCameraBlendTime, WallCameraRemaining));
+	}
 	if (IsLocallyControlled()) UpdateLocalRifleAim(DeltaTime, OutResult);
 }

@@ -47,6 +47,9 @@ struct FRifleAimPose
 {
 	const USceneComponent* Mesh = nullptr;
 	FTransform MuzzleInWrist = FTransform::Identity;
+	TOptional<FVector> ContactInWrist;
+	bool bShoulderTube = false;
+	float ShoulderWeight = 0.f;
 	FVector Target = FVector::ZeroVector;
 	float AimWeight = 1.f;
 	bool bFirstPerson = false;

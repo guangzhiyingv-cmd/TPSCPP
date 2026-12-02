@@ -7,7 +7,7 @@
 namespace
 {
 FRifleAimPose BuildWorldPose(const AWeapon& Weapon, USkeletalMeshComponent* Body, USkeletalMeshComponent* Gun,
-	const FVector& Target, const FTransform& Attachment)
+	const FVector& Target, const FTransform& Attachment, float ShoulderWeight)
 {
 	FRifleAimPose Pose;
 	FTransform Muzzle;
@@ -17,6 +17,13 @@ FRifleAimPose BuildWorldPose(const AWeapon& Weapon, USkeletalMeshComponent* Body
 	}
 	const FTransform GunInWrist = Attachment *
 		Body->GetSocketTransform(Gun->GetAttachSocketName(), RTS_ParentBoneSpace);
+	const FWorldWeaponFit& Fit = Weapon.GetWeaponData().WorldFit;
+	if (Fit.Contact != EWorldHoldContact::Animation)
+	{
+		Pose.ContactInWrist = GunInWrist.TransformPosition(Fit.ContactPoint);
+		Pose.ShoulderWeight = Fit.Contact == EWorldHoldContact::ClearanceOnly ? 0.f : ShoulderWeight;
+		Pose.bShoulderTube = Fit.Contact == EWorldHoldContact::ShoulderTube;
+	}
 	Pose.Mesh = Body;
 	Pose.MuzzleInWrist = Muzzle * GunInWrist;
 	Pose.Target = Body->GetComponentTransform().InverseTransformPosition(Target);
@@ -75,6 +82,9 @@ void ATPSCPPCharacter::UpdateRifleAim(float DeltaTime)
 {
 	AWeapon* Gun = Combat ? Combat->GetEquippedWeapon() : nullptr;
 	const bool bSprint = Gun && IsSprinting();
+	const bool bShoulder = Gun && AimState != EAimState::Hipfire && !bSprint && !IsReloading();
+	WorldShoulderWeight = FMath::FInterpConstantTo(WorldShoulderWeight, bShoulder ? 1.f : 0.f,
+		DeltaTime, 1.f / FMath::Max(.01f, ArmRecoveryDuration));
 	const bool bShellReload = Gun && Gun->GetWeaponData().bReloadOneAtATime && IsReloading();
 	const float Step = DeltaTime / FMath::Max(.01f, ArmRecoveryDuration);
 	if (bSprint) SprintAimReturn = 0.f;
@@ -115,14 +125,14 @@ void ATPSCPPCharacter::UpdateRifleAim(float DeltaTime)
 	if (bAim && RifleVisualTarget.Weapon == Gun)
 	{
 		const FVector Point = GetVisualRiflePoint(Gun, RifleVisualTarget.Eye, RifleVisualTarget.Point);
-		Pose = BuildWorldPose(*Gun, CustomMesh, Gun->WeaponMesh, Point, GetWeaponRestAttachment(Gun->WeaponMesh));
+		Pose = BuildWorldPose(*Gun, CustomMesh, Gun->WeaponMesh, Point, GetWeaponRestAttachment(Gun->WeaponMesh), WorldShoulderWeight);
 	}
 	else
 	{
 		RifleDepthBlend.Reset();
 	}
 	FWriteScopeLock Lock(RiflePoseLock);
-	Pose.AimWeight = FMath::Min(SprintAimReturn, ShellGripReturn);
+	Pose.AimWeight = (1.f - WallTuckAlpha) * FMath::Min(SprintAimReturn, ShellGripReturn);
 	WorldRiflePose = Pose;
 }
 
@@ -149,9 +159,9 @@ void ATPSCPPCharacter::UpdateLocalRifleAim(float DeltaTime, const FMinimalViewIn
 		LastAimSendTime = Now;
 	}
 	const FVector VisualPoint = GetVisualRiflePoint(Gun, View.Location, Point);
-	FRifleAimPose WorldPose = BuildWorldPose(*Gun, CustomMesh, Gun->WeaponMesh, VisualPoint, GetWeaponRestAttachment(Gun->WeaponMesh));
+	FRifleAimPose WorldPose = BuildWorldPose(*Gun, CustomMesh, Gun->WeaponMesh, VisualPoint, GetWeaponRestAttachment(Gun->WeaponMesh), WorldShoulderWeight);
 	FRifleAimPose FirstPose;
-	if (FirstPersonWeapon == Gun && FPS_Camera->IsActive() && AimState == EAimState::ADS)
+	if (FirstPersonWeapon == Gun && FPS_Camera->IsActive() && AimState == EAimState::ADS && !IsWeaponObstructed())
 	{
 		const FTransform GunInWrist = GetWeaponRestAttachment(ViewModelWeapon) *
 			FirstPersonBody->GetSocketTransform(FirstPersonGripSocket, RTS_ParentBoneSpace);
@@ -195,7 +205,7 @@ void ATPSCPPCharacter::UpdateLocalRifleAim(float DeltaTime, const FMinimalViewIn
 		FirstPose.LookSway = ViewInMesh * SwayInView * ViewInMesh.Inverse();
 	}
 	FWriteScopeLock Lock(RiflePoseLock);
-	WorldPose.AimWeight = FMath::Min(SprintAimReturn, ShellGripReturn);
+	WorldPose.AimWeight = (1.f - WallTuckAlpha) * FMath::Min(SprintAimReturn, ShellGripReturn);
 	WorldRiflePose = WorldPose;
 	LocalRiflePose = FirstPose;
 }

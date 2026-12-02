@@ -14,6 +14,7 @@ namespace TPSCPPGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(State_Crouching, "State.Crouching");
 	UE_DEFINE_GAMEPLAY_TAG(State_LeanLeft, "State.LeanLeft");
 	UE_DEFINE_GAMEPLAY_TAG(State_LeanRight, "State.LeanRight");
+	UE_DEFINE_GAMEPLAY_TAG(State_WeaponObstructed, "State.WeaponObstructed");
 	UE_DEFINE_GAMEPLAY_TAG(State_ADS, "State.ADS");
 	UE_DEFINE_GAMEPLAY_TAG(State_ShoulderAim, "State.ShoulderAim");
 	UE_DEFINE_GAMEPLAY_TAG(State_Firing, "State.Firing");

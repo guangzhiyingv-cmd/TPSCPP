@@ -12,7 +12,7 @@ Iris 的全身描边使用角色专属覆层材质实例。外壳在视深 80 cm
 
 五类备弹的出生配置、地图拾取、死亡归属及联机结算见[弹药、补给与换弹](Combat/Ammunition.md)。
 
-[持枪左右侧身](Combat/Lean.md)说明 Q/E 探身、掩体限制和 F 拾取。
+[持枪左右侧身](Combat/Lean.md)说明 Q/E 探身、掩体限制和 F 拾取。[贴墙收枪](Combat/WeaponObstruction.md)说明双手收拢、受阻准星和枪口射向。
 
 [蹲姿移动与战斗](Combat/Crouch.md)说明站蹲切换、低顶碰撞和冲刺衔接。
 

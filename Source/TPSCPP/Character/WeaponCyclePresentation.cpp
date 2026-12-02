@@ -68,7 +68,13 @@ void ATPSCPPCharacter::UpdateWeaponCycleView(FWeaponCycleView& View, const AWeap
     Pose.GunInWrist = GunInWrist;
     Pose.HeldGunInBody = View.HeldGunInBody;
     const FName Support = Weapon.GetWeaponData().SupportHandSocket;
-    if (Gun->DoesSocketExist(Support))
+    FTransform Grip;
+    if (&View == &WorldCycleView)
+    {
+        if (Weapon.GetWorldSupportHandTransform(Grip))
+            Pose.GripInWrist = GunInWrist.TransformPosition(Grip.GetLocation());
+    }
+    else if (Gun->DoesSocketExist(Support))
     {
         Pose.GripInWrist = GunInWrist.TransformPosition(Gun->GetSocketTransform(Support, RTS_Component).GetLocation());
     }

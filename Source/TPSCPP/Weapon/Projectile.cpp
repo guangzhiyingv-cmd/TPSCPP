@@ -61,6 +61,8 @@ void AProjectile::OnHit(
 	const FHitResult& Hit)
 {
 	if (bPrewarmDummy || !HasAuthority()) return;
+	UE_LOG(LogTPSCPP, VeryVerbose, TEXT("Projectile impact %s on %s at %s"), *GetName(),
+		*GetNameSafe(OtherActor), *Hit.ImpactPoint.ToCompactString());
 
 	// A projectile destroyed in the same frame it hits never exists long enough for its clients to
 	// inspect, so presentation data is sent before the character branch. Body hits receive the blood

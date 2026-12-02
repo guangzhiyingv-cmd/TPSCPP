@@ -121,6 +121,7 @@ class ATPSCPPCharacter : public ACharacter, public IAbilitySystemInterface
 	FTransform GetWeaponRestAttachment(const USkeletalMeshComponent* Gun) const;
 
 	FRifleAimPose WorldRiflePose;
+	float WorldShoulderWeight = 0.f;
 	FRifleAimPose LocalRiflePose;
 	TOptional<FTransform> FirstPersonOpticalEyeInHold;
 	FVector2D PendingADSLookInput = FVector2D::ZeroVector;
@@ -237,6 +238,25 @@ protected:
 	float GetLeanReach() const { return bIsCrouched ? CrouchedLeanReach : LeanReach; }
 	void ApplyLeanShoulderOffset();
 	FVector LastLeanSocketOffset = FVector::ZeroVector;
+
+	UPROPERTY(EditDefaultsOnly, Category="Combat|Wall Tuck")
+	TObjectPtr<UAnimSequence> WallTuckSequence;
+	UPROPERTY(EditDefaultsOnly, Category="Combat|Wall Tuck", meta=(ClampMin="1", Units="cm"))
+	float WallTuckArmReach = 40.f;
+	UPROPERTY(EditDefaultsOnly, Category="Combat|Wall Tuck", meta=(ClampMin="1", Units="cm"))
+	float WallTuckClearance = 32.f;
+	UPROPERTY(EditDefaultsOnly, Category="Combat|Wall Tuck", meta=(ClampMin="1", Units="cm"))
+	float WallTuckProbeRadius = 6.f;
+	UPROPERTY(EditDefaultsOnly, Category="Combat|Wall Tuck", meta=(ClampMin=".01", Units="s"))
+	float WallCameraBlendTime = .14f;
+	UPROPERTY(Replicated)
+	uint8 ReplicatedWallTuck = 0;
+	float WallTuckAlpha = 0.f;
+	FVector WallCameraStart = FVector::ZeroVector;
+	float WallCameraRemaining = 0.f;
+	void UpdateWallTuck(float DeltaSeconds);
+	void UpdateWallADSView();
+	float ProbeWallTuck(const AWeapon& Gun) const;
 
 	float LeanAlpha = 0.f;
 	float LeanBlendStart = 0.f;
@@ -518,6 +538,12 @@ public:
 	/** Returns true while the character is sprinting: the local immediate flag or the replicated tag. */
 	UFUNCTION(BlueprintPure, Category = "Movement")
 	bool IsSprinting() const;
+
+	UFUNCTION(BlueprintPure, Category="Combat|Wall Tuck")
+	float GetWallTuckAlpha() const { return WallTuckAlpha; }
+	UAnimSequence* GetWallTuckSequence() const { return WallTuckSequence; }
+	bool IsWeaponObstructed() const { return WallTuckAlpha > 0.f; }
+	bool ResolveWallShot(const AWeapon& Gun, FTransform& Muzzle) const;
 
 	UFUNCTION(BlueprintPure, Category="Movement|Lean")
 	float GetLeanAngle() const { return LeanAlpha * LeanSpineAngle; }

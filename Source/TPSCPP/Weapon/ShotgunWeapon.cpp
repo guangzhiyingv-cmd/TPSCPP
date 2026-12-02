@@ -23,15 +23,14 @@ void AShotgunWeapon::Fire(bool bPlay, const FVector& HitTarget)
 		return;
 	}
 
-	const FVector TraceStart = GetMuzzleLocation();
-	const FVector ToTarget = HitTarget - TraceStart;
-	const FVector CenterDirection = ToTarget.GetSafeNormal();
+	FVector TraceStart, CenterDirection;
+	float TraceDistance;
+	GetShotRay(HitTarget, TraceStart, CenterDirection, TraceDistance);
 	if (CenterDirection.IsNearlyZero())
 	{
 		return;
 	}
 
-	const float TraceDistance = FMath::Max(ToTarget.Size() * 1.5f, 100.f);
 	const float SpreadAngleRadians = FMath::DegreesToRadians(
 		GetPelletSpreadAngleDegrees());
 	const int32 PelletsToFire = FMath::Max(GetPelletCount(), 1);

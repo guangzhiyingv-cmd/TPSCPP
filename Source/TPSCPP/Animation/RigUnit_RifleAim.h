@@ -11,6 +11,13 @@ struct TPSCPP_API FRigUnit_RifleAim : public FRigUnitMutable
 	UPROPERTY(meta=(Output))
 	float SupportWeight = 1.f;
 
+	/** Shoulder patch in the torso frame: forward, right, up (mesh-space cm). */
+	UPROPERTY(meta=(Input))
+	FVector StockShoulderOffset = FVector(4.20, -.2, -.7);
+
+	UPROPERTY(meta=(Input))
+	FVector TubeShoulderOffset = FVector(0., 4.35, -1.55);
+
 	RIGVM_METHOD()
 	virtual void Execute() override;
 

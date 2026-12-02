@@ -53,11 +53,30 @@ AWeapon::AWeapon()
 	Ammo = MagCapacity;
 }
 
+bool AWeapon::GetObstructedShotMuzzle(FTransform& Muzzle) const
+{
+	const ATPSCPPCharacter* Character = Cast<ATPSCPPCharacter>(GetOwner());
+	return Character && Character->ResolveWallShot(*this, Muzzle);
+}
+
 bool AWeapon::GetSupportHandTransform(FTransform& OutMeshSpace) const
 {
 	const FName Socket = WeaponData.SupportHandSocket;
 	if (!WeaponMesh || Socket.IsNone() || !WeaponMesh->DoesSocketExist(Socket)) return false;
 	OutMeshSpace = WeaponMesh->GetSocketTransform(Socket, RTS_Component);
+	return true;
+}
+
+bool AWeapon::GetWorldSupportHandTransform(FTransform& OutMeshSpace) const
+{
+	const FWorldWeaponFit& Fit = WeaponData.WorldFit;
+	if (Fit.Contact == EWorldHoldContact::ShoulderTube)
+	{
+		OutMeshSpace = FTransform(Fit.SupportWrist);
+		return true;
+	}
+	if (!GetSupportHandTransform(OutMeshSpace)) return false;
+	OutMeshSpace.AddToTranslation(FVector::ForwardVector * Fit.SupportSlide);
 	return true;
 }
 

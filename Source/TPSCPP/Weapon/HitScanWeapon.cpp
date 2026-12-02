@@ -39,10 +39,9 @@ void AHitScanWeapon::Fire(bool bPlay, const FVector& HitTarget)
 	AController* InstigatorController = InstigatorPawn->GetController();
 	if (!InstigatorController) return;
 
-	const FVector TraceStart = GetMuzzleLocation();
-	const FVector ToTarget = HitTarget - TraceStart;
-	const FVector TraceDirection = ToTarget.GetSafeNormal();
-	const float TraceDistance = FMath::Max(ToTarget.Size() * 1.5f, 100.f);
+	FVector TraceStart, TraceDirection;
+	float TraceDistance;
+	GetShotRay(HitTarget, TraceStart, TraceDirection, TraceDistance);
 
 	FHitScanHit Hit;
 	if (PerformHitScan(TraceStart, TraceDirection, TraceDistance, InstigatorController, Hit))
@@ -51,6 +50,22 @@ void AHitScanWeapon::Fire(bool bPlay, const FVector& HitTarget)
 		Hits.Add(Hit);
 		SendHitCues(Hits);
 	}
+}
+
+void AHitScanWeapon::GetShotRay(const FVector& HitTarget, FVector& Start, FVector& Direction, float& Distance) const
+{
+	FTransform Muzzle;
+	if (GetObstructedShotMuzzle(Muzzle))
+	{
+		Start = Muzzle.GetLocation();
+		Direction = Muzzle.GetRotation().GetAxisX();
+		Distance = TRACE_LENGTH;
+		return;
+	}
+	Start = GetMuzzleLocation();
+	const FVector ToTarget = HitTarget - Start;
+	Direction = ToTarget.GetSafeNormal();
+	Distance = FMath::Max(ToTarget.Size() * 1.5f, 100.f);
 }
 
 FVector AHitScanWeapon::GetMuzzleLocation() const
@@ -127,6 +142,8 @@ bool AHitScanWeapon::PerformHitScan(
 		return false;
 	}
 
+	UE_LOG(LogTPSCPP, VeryVerbose, TEXT("Trace impact %s on %s at %s"), *GetName(),
+		*GetNameSafe(ClosestHit->GetActor()), *ClosestHit->ImpactPoint.ToCompactString());
 	ApplyHitScanHit(*ClosestHit, InstigatorController, OutHit);
 	return true;
 }

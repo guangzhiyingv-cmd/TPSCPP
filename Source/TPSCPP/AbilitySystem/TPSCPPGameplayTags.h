@@ -29,6 +29,7 @@ namespace TPSCPPGameplayTags
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Crouching);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_LeanLeft);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_LeanRight);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_WeaponObstructed);
 
 	/** Loose tag set while the character is aiming down sights. */
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_ADS);
