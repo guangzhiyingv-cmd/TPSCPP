@@ -1,6 +1,6 @@
 # 角色与战斗进度
 
-截至 2026-11-24，[角色与战斗设计](CombatDesign.md)中的角色、武器、GAS、动画和 HUD 路径已按当前工作树核对。现有资产包含五种具体武器蓝图、两张数据表，以及开火、换弹、肩射和 ADS 输入动作。武器数据表和 GAS 已接入。[弹药与补给](Combat/Ammunition.md)记录五类备弹和拾取规则。类 PUBG 背包仍待单独设计。
+[双武器与手雷](Combat/EquipmentSlots.md)已接入 1／2／3 和滚轮；手雷按下开始计时，松开投出。GameLevel 双端回归入口为 `TPSCPP.PIE.EquipmentSlots`。[弹药与补给](Combat/Ammunition.md)记录备弹和拾取规则。
 
 ## 接手续查
 

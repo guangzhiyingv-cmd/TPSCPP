@@ -1,6 +1,8 @@
 #include "HUD/PlayerHUD.h"
 #include "Character/TPSCPPCharacter.h"
 #include "Weapon/AmmoPickup.h"
+#include "Weapon/HandGrenade.h"
+#include "PlayerState/TPSCPPPlayerState.h"
 #include "Engine/Texture2D.h"
 #include "Engine/Canvas.h"
 #include "HUD/CharacterOverlay.h"
@@ -13,6 +15,36 @@ void APlayerHUD::DrawHUD()
 	if (const auto* Pawn = Cast<ATPSCPPCharacter>(GetOwningPawn()))
 	{
 		const UCombatComponent* Combat = Pawn->GetCombat();
+		if (Canvas && Combat && !Pawn->IsEliminated())
+		{
+			const auto* PS = Pawn->GetPlayerState<ATPSCPPPlayerState>();
+			const auto* Grenade = Combat->GetHeldGrenade();
+			const float X = Canvas->ClipX * .82f;
+			const float Y = Canvas->ClipY * .82f;
+			float SlotWidth, Line;
+			GetTextSize(TEXT("手雷"), SlotWidth, Line);
+			auto DrawLabel = [&](const FString& Text, FVector2D Position, FLinearColor Color) {
+				FCanvasTextItem Item(Position, FText::FromString(Text), GEngine->GetMediumFont(), Color);
+				Item.EnableShadow(FLinearColor::Black);
+				Canvas->DrawItem(Item);
+			};
+			const auto DrawSlot = [&](int32 Index, const FString& Label, bool Active, bool Available) {
+				const FLinearColor Color = Active ? FLinearColor::Yellow : Available ? FLinearColor::White : FLinearColor::Gray;
+				DrawLabel(FString::Printf(TEXT("[%d] %s"), Index, *Label), FVector2D(X, Y + (Index - 1) * (Line + 2.f)), Color);
+			};
+			const AWeapon* Gun = Combat->GetEquippedWeapon();
+			DrawSlot(1, TEXT("主武器"), Gun && Gun == Combat->GetPrimaryWeapon(), Combat->GetPrimaryWeapon() != nullptr);
+			DrawSlot(2, TEXT("副武器"), Gun && Gun == Combat->GetSecondaryWeapon(), Combat->GetSecondaryWeapon() != nullptr);
+			if (PS)
+				DrawSlot(3, FString::Printf(TEXT("手雷 ×%d"), PS->ThrowableRemaining), Grenade != nullptr, PS->ThrowableRemaining > 0);
+			if (Grenade)
+			{
+				const FString Hint = Grenade->IsArmed() ? FString::Printf(TEXT("%.1f s"), Grenade->RemainingSeconds()) : TEXT("按住左键，松开投出");
+				float Width, Height;
+				GetTextSize(Hint, Width, Height);
+				DrawLabel(Hint, FVector2D((Canvas->ClipX - Width) * .5f, Canvas->ClipY * .54f), FLinearColor::White);
+			}
+		}
 		if (Canvas && Combat && !Combat->GetOverlappingWeapon())
 		{
 			if (const AAmmoPickup* Box = Combat->FindAmmoPickup())

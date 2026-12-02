@@ -66,7 +66,15 @@ void ATPSCPPPlayerController::Tick(float DeltaSeconds)
 		return;
 	}
 
-	SetTimeHUD(GetServerTime());
+	if (UpdateRoomScreen())
+ {
+  if (APlayerHUD* HUD = Cast<APlayerHUD>(GetHUD())) HUD->SetShowCrosshair(false);
+  ShowCharacterOverlayHUD(false);
+  ShowPostMatchHUD(false);
+  ShowWarmupHUD(false);
+  return;
+ }
+ SetTimeHUD(GetServerTime());
 
 	const AGameState* GS = GetWorld() ? GetWorld()->GetGameState<AGameState>() : nullptr;
 	const FName State = GS ? GS->GetMatchState() : MatchState::WaitingToStart;
@@ -108,6 +116,10 @@ void ATPSCPPPlayerController::Tick(float DeltaSeconds)
 void ATPSCPPPlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
+ if (InputComponent)
+ {
+  InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ThisClass::ToggleRoomExit);
+ }
 
 	// only add IMCs for local player controllers
 	if (IsLocalPlayerController())

@@ -71,7 +71,7 @@ void UCombatComponent::Interact()
 	UE_LOG(LogTPSCPP, VeryVerbose, TEXT("Interact %s weapon=%s"), *GetNameSafe(GetOwner()), *GetNameSafe(OverlappingWeapon));
 	if (IsValid(OverlappingWeapon) && !OverlappingWeapon->GetOwner())
 	{
-		EquipWeapon(OverlappingWeapon);
+		StorePickup(OverlappingWeapon);
 	}
 	else if (AAmmoPickup* Pickup = FindAmmoPickup())
 	{

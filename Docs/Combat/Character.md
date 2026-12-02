@@ -8,7 +8,7 @@
 
 本地 PlayerController 安装 Enhanced Input 映射。持枪腰射时，按下右键立即进入肩射，移速、散布和镜头同步响应。0.20 秒前松开，沿当前镜头进度继续进入 ADS；按满 0.20 秒再松开，退出肩射。已在 ADS 时，按下保持当前镜头，短按松开退出。在 ADS 中长按也能直接改用肩射。冲刺仍是按下进入、松开退出。[输入映射资产](../../Content/Input/) · [角色输入绑定](../../Source/TPSCPP/Character/TPSCPPCharacter.cpp)
 
-服务器通过武器重叠区域设置候选武器，`OverlappingWeapon` 只复制给拥有者，主机本地玩家直接更新拾取提示。装备输入在权威端执行，客户端向服务器请求。一次只装备一把武器：更换时先掉落旧武器并取消换弹，再将新武器挂到角色自定义网格的 `hand_rSocket`。装备引用复制给所有端；远端据此挂接网格、切换动画层。Iris 左手对位读取武器的 `LeftHandSocket`，在 Control Rig 内用本帧右腕姿势还原握点。[冲刺握持与双端验证](SprintTurnaround.md) [装备逻辑](../../Source/TPSCPP/Components/CombatComponent.cpp) · [角色网格与动画](../../Source/TPSCPP/Character/TPSCPPCharacter.cpp)
+服务器通过武器重叠区域设置候选武器，`OverlappingWeapon` 只复制给拥有者，主机本地玩家直接更新拾取提示。装备输入在权威端执行，客户端向服务器请求。主、副武器各占一个槽位。手中枪挂在角色自定义网格的 `hand_rSocket`，备用枪随身隐藏。更换手中的枪时中断换弹，场内拾枪仅替换同类槽位。[数字键、滚轮和手雷](EquipmentSlots.md)。装备引用复制给所有端；远端据此挂接网格、切换动画层。Iris 左手对位读取武器的 `LeftHandSocket`，在 Control Rig 内用本帧右腕姿势还原握点。[冲刺握持与双端验证](SprintTurnaround.md) [装备逻辑](../../Source/TPSCPP/Components/CombatComponent.cpp) · [角色网格与动画](../../Source/TPSCPP/Character/TPSCPPCharacter.cpp)
 
 | 状态 | 进入条件与玩家反馈 |
 | --- | --- |

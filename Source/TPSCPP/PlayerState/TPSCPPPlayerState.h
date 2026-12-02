@@ -5,6 +5,8 @@
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerState.h"
 #include "PlayerController/TPSCPPPlayerController.h"
+#include "GameplayAbilitySpecHandle.h"
+#include "Flow/RoomRules.h"
 #include "TPSCPPPlayerState.generated.h"
 
 class UTPSCPPAbilitySystemComponent;
@@ -17,6 +19,12 @@ class TPSCPP_API ATPSCPPPlayerState : public APlayerState
 	
 public:
 	ATPSCPPPlayerState();
+ TArray<FGameplayAbilitySpecHandle> LoadoutAbilities;
+ UPROPERTY(Replicated, BlueprintReadOnly, Category="Room") int32 ThrowableRemaining = 0;
+ UPROPERTY(Replicated, BlueprintReadOnly, Category="Room") FRoomLoadout Loadout;
+ UPROPERTY(Replicated, BlueprintReadOnly, Category="Room") bool bRoomReady = false;
+ UPROPERTY(Replicated, BlueprintReadOnly, Category="Room") bool bEditingLoadout = false;
+ UPROPERTY(Replicated, BlueprintReadOnly, Category="Room") float RespawnAt = 0;
 
 	/** Returns the owner AbilitySystemComponent for the possessed pawn to grab. */
 	UFUNCTION(BlueprintPure, Category = "AbilitySystem")

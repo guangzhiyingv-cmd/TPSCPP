@@ -1,4 +1,5 @@
 #include "GameMode/TPSCPPGameMode.h"
+#include "Flow/RoomDirectory.h"
 #include "PlayerController/TPSCPPPlayerController.h"
 #include "Character/TPSCPPCharacter.h"
 #include "Kismet/GameplayStatics.h"
@@ -20,6 +21,7 @@ void ATPSCPPGameMode::Tick(float DeltaSeconds)
 
 	if (GetMatchState() == MatchState::WaitingToStart)
 	{
+		if (IsRoom()) { UpdateRoomWaiting(); return; }
 		const int32 PlayerCount = GetNumPlayers();
 		if (!bWarmupCountdownStarted && PlayerCount >= MinPlayersToStart)
 		{
@@ -35,7 +37,14 @@ void ATPSCPPGameMode::Tick(float DeltaSeconds)
 	}
 	else if (GetMatchState() == MatchState::InProgress)
 	{
-		if (GetMatchRemainingTime() <= 0.f)
+		if (IsRoom() && GetNumPlayers() < 2)
+  {
+   GetGameState<ATPSCPPGameState>()->bOpponentLeft = true;
+   EndMatch();
+   ResetRoomRound();
+   return;
+  }
+  if (GetMatchRemainingTime() <= 0.f)
 		{
 			EndMatch();
 		}
@@ -44,7 +53,8 @@ void ATPSCPPGameMode::Tick(float DeltaSeconds)
 	{
 		if (GetPostMatchRemainingTime() <= 0.f)
 		{
-			RestartGame();
+			if (IsRoom()) ResetRoomRound();
+			else RestartGame();
 		}
 	}
 }
@@ -63,6 +73,11 @@ void ATPSCPPGameMode::HandleMatchHasEnded()
 
 	bPostMatchStarted = true;
 	PostMatchStartTime = GetWorld()->GetTimeSeconds();
+ if (IsRoom())
+ {
+  GetGameState<ATPSCPPGameState>()->CaptureStandings();
+  GetGameInstance()->GetSubsystem<URoomDirectory>()->PublishPhase(TEXT("Results"), 0);
+ }
 	DestroyAllPlayerPawns();
 	BroadcastPostMatchStart();
 }
@@ -186,7 +201,8 @@ void ATPSCPPGameMode::DestroyAllPlayerPawns()
 
 void ATPSCPPGameMode::PlayerEliminated(ATPSCPPCharacter* ElimmedCharacter, ATPSCPPPlayerController* VictimController, ATPSCPPPlayerController* AttackerController)
 {
-	ATPSCPPPlayerState* AttackerPlayerState = AttackerController ? Cast<ATPSCPPPlayerState>(AttackerController->PlayerState) : nullptr;
+	if (GetMatchState() != MatchState::InProgress) return;
+ ATPSCPPPlayerState* AttackerPlayerState = AttackerController ? Cast<ATPSCPPPlayerState>(AttackerController->PlayerState) : nullptr;
 	ATPSCPPPlayerState* VictimPlayerState = VictimController ? Cast<ATPSCPPPlayerState>(VictimController->PlayerState) : nullptr;
 
 	if (AttackerPlayerState && AttackerPlayerState != VictimPlayerState)
@@ -205,7 +221,16 @@ void ATPSCPPGameMode::PlayerEliminated(ATPSCPPCharacter* ElimmedCharacter, ATPSC
 
 	if (ElimmedCharacter)
 	{
-		ElimmedCharacter->Elim();
+		if (IsRoom() && VictimPlayerState)
+  {
+   VictimPlayerState->RespawnAt = GetWorld()->GetTimeSeconds() + GetDefault<URoomRules>()->RespawnSeconds;
+   VictimPlayerState->bEditingLoadout = false;
+  }
+  ElimmedCharacter->Elim();
+ }
+ if (IsRoom() && AttackerPlayerState && AttackerPlayerState->GetScore() >= GetDefault<URoomRules>()->KillLimit)
+ {
+  EndMatch();
 	}
 }
 
@@ -216,9 +241,14 @@ void ATPSCPPGameMode::RequestRespawn(ACharacter* ElimmedCharacter, AController* 
 		return;
 	}
 
-	if (ElimmedCharacter)
-	{
-		ElimmedCharacter->Reset();
+	if (IsRoom())
+ {
+  auto* PS = ElimmedController ? ElimmedController->GetPlayerState<ATPSCPPPlayerState>() : nullptr;
+  if (!PS || PS->bEditingLoadout || PS->RespawnAt <= 0 || GetWorld()->GetTimeSeconds() + KINDA_SMALL_NUMBER < PS->RespawnAt) return;
+ }
+ if (ElimmedCharacter)
+ {
+  ElimmedCharacter->Reset();
 		ElimmedCharacter->Destroy();
 	}
 	if (ElimmedController)

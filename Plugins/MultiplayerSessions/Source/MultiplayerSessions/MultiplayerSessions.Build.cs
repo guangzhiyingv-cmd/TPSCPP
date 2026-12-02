@@ -7,6 +7,9 @@ public class MultiplayerSessions : ModuleRules
 	public MultiplayerSessions(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = ModuleRules.PCHUsageMode.UseExplicitOrSharedPCHs;
+            bool hasSteam = Target.Platform == UnrealTargetPlatform.Win64 || Target.Platform == UnrealTargetPlatform.Linux || Target.Platform == UnrealTargetPlatform.Mac;
+            PrivateDefinitions.Add("WITH_ROOM_STEAM=" + (hasSteam ? "1" : "0"));
+            if (hasSteam) AddEngineThirdPartyPrivateStaticDependencies(Target, "Steamworks");
 		
 		PublicIncludePaths.AddRange(
 			new string[] {
@@ -27,6 +30,7 @@ public class MultiplayerSessions : ModuleRules
 			{
 				"Core",
 				"OnlineSubsystem",
+                "OnlineSubsystemUtils",
 				"OnlineSubsystemSteam",
 				"SteamSockets",
 				"UMG",

@@ -9,6 +9,14 @@
 #include "Engine/NetSerialization.h"
 #include "CombatComponent.generated.h"
 
+class AHandGrenade;
+
+UENUM()
+enum class EEquipmentChoice : uint8
+{
+	Primary, Secondary, Throwable, Cycle
+};
+
 #define TRACE_LENGTH 80000.f
 
 
@@ -23,6 +31,20 @@ public:
 
 	/** Equip the given weapon: set its state to Equipped, attach it to the character's hand socket, and store the reference. */
 	void EquipWeapon(AWeapon* WeaponToEquip);
+	void StorePickup(AWeapon* Weapon);
+	AWeapon* GetPrimaryWeapon() const { return PrimaryWeapon; }
+	AWeapon* GetSecondaryWeapon() const { return SecondaryWeapon; }
+	void SelectSlot(EEquipmentChoice Choice);
+	void SelectPrimary() { SelectSlot(EEquipmentChoice::Primary); }
+	void SelectSecondary() { SelectSlot(EEquipmentChoice::Secondary); }
+	void SelectThrowable() { SelectSlot(EEquipmentChoice::Throwable); }
+	void CycleGun() { SelectSlot(EEquipmentChoice::Cycle); }
+	bool RouteThrowableInput(bool Pressed);
+	bool ArmHeldGrenade();
+	void ReleaseHeldGrenade(bool Drop, FVector Direction);
+	void GrenadeExpired(AHandGrenade* Grenade);
+	AHandGrenade* GetHeldGrenade() const { return HeldGrenade; }
+ virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 	/** Drop the currently equipped weapon so it falls as a physical pickup. */
 	void DropEquippedWeapon();
@@ -67,6 +89,23 @@ private:
 
 	UPROPERTY(ReplicatedUsing = OnRep_EquippedWeapon)
 	AWeapon* EquippedWeapon;
+	UPROPERTY(Replicated) TObjectPtr<AWeapon> PrimaryWeapon;
+	UPROPERTY(Replicated) TObjectPtr<AWeapon> SecondaryWeapon;
+	UPROPERTY(Replicated) TObjectPtr<AHandGrenade> HeldGrenade;
+	EEquipmentChoice LastGunSlot = EEquipmentChoice::Primary;
+	bool bLocalThrowable = false;
+	bool bThrowablePressed = false;
+	uint32 LocalSelection = 0;
+	uint32 ServerSelection = 0;
+	void Stow(AWeapon* Weapon);
+	void ClearHand();
+	void DrawGun(EEquipmentChoice Slot);
+	void RestoreGun();
+	void TakeOutThrowable();
+	bool CanUseInventory() const;
+	UFUNCTION(Server, Reliable) void ServerSelectSlot(EEquipmentChoice Choice, uint32 Request);
+	UFUNCTION(Client, Reliable) void ClientSelection(uint32 Request, bool Throwable);
+	UFUNCTION(Server, Reliable) void ServerGrenadeInput(bool Pressed, FVector_NetQuantizeNormal Direction);
 
 	UFUNCTION()
 	void OnRep_EquippedWeapon();

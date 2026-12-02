@@ -29,9 +29,14 @@ public class TPSCPP : ModuleRules
 			"RigVM"
 		});
 
-		PrivateDependencyModuleNames.Add("AnimationCore");
+		PrivateDependencyModuleNames.AddRange(new string[] { "AnimationCore", "SlateCore", "MultiplayerSessions", "OnlineSubsystemUtils", "ApplicationCore" });
 
-		PublicIncludePaths.AddRange(new string[] {
+		if (Target.bBuildEditor)
+        {
+            PrivateDependencyModuleNames.Add("UnrealEd");
+        }
+
+        PublicIncludePaths.AddRange(new string[] {
 			"TPSCPP",
 			"TPSCPP/Character",
 			"TPSCPP/Components",

@@ -1,4 +1,5 @@
 #include "Weapon/AmmoPickup.h"
+#include "GameMode/TPSCPPGameMode.h"
 #include "Components/CombatComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -25,6 +26,13 @@ AAmmoPickup::AAmmoPickup()
 	Box->SetRelativeLocation(FVector(0.f, 0.f, -6.5f));
 	static ConstructorHelpers::FObjectFinder<UAmmoPickupArt> Art(TEXT("/Game/Assets/AmmoPickups/DA_AmmoPickupArt.DA_AmmoPickupArt"));
 	PickupArt = Art.Object;
+}
+
+void AAmmoPickup::BeginPlay()
+{
+	Super::BeginPlay();
+	const auto* Mode = GetWorld()->GetAuthGameMode<ATPSCPPGameMode>();
+	if (Mode && Mode->IsRoom() && AmmoType == EAmmoType::Rocket) Destroy();
 }
 
 void AAmmoPickup::OnConstruction(const FTransform& Transform)

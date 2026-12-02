@@ -2,6 +2,8 @@
 
 
 #include "Weapon/Weapon.h"
+#include "GameMode/TPSCPPGameMode.h"
+#include "Flow/RoomRules.h"
 #include "GameFramework/Character.h"
 #include "TPSCPPCharacter.h"
 #include "Net/UnrealNetwork.h"
@@ -230,6 +232,13 @@ void AWeapon::SetAreaSphereCollisionEnabled(bool bEnabled)
 void AWeapon::BeginPlay()
 {
 	Super::BeginPlay();
+
+	if (const auto* Mode = GetWorld()->GetAuthGameMode<ATPSCPPGameMode>();
+		Mode && Mode->IsRoom() && !GetOwner() && !GetDefault<URoomRules>()->AllowsGun(*this))
+	{
+		Destroy();
+		return;
+	}
 
 	// Refresh cached presentation data before the weapon becomes active. This makes PIE use the
 	// current DataTable asset even when an already-loaded editor world actor still holds stale

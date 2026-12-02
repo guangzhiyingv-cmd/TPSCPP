@@ -459,6 +459,12 @@ void ATPSCPPCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 		// Enhanced Input runs Started bindings in reverse registration order. Aim precedes a same-frame shot.
 		EnhancedInputComponent->BindAction(ShoulderAimAction, ETriggerEvent::Started, this, &ATPSCPPCharacter::DoShoulderAimStart);
 
+		if (PrimarySlotAction) EnhancedInputComponent->BindAction(PrimarySlotAction, ETriggerEvent::Started, Combat, &UCombatComponent::SelectPrimary);
+		if (SecondarySlotAction) EnhancedInputComponent->BindAction(SecondarySlotAction, ETriggerEvent::Started, Combat, &UCombatComponent::SelectSecondary);
+		if (ThrowableSlotAction) EnhancedInputComponent->BindAction(ThrowableSlotAction, ETriggerEvent::Started, Combat, &UCombatComponent::SelectThrowable);
+		if (CycleUpSlotAction) EnhancedInputComponent->BindAction(CycleUpSlotAction, ETriggerEvent::Started, Combat, &UCombatComponent::CycleGun);
+		if (CycleDownSlotAction) EnhancedInputComponent->BindAction(CycleDownSlotAction, ETriggerEvent::Started, Combat, &UCombatComponent::CycleGun);
+
 		// Reloading
 		EnhancedInputComponent->BindAction(ReloadAction, ETriggerEvent::Started, this, &ATPSCPPCharacter::DoReload);
 
@@ -867,6 +873,7 @@ void ATPSCPPCharacter::DoADSToggle()
 
 void ATPSCPPCharacter::DoFirePressed()
 {
+	if (Combat && !bEliminated && Combat->RouteThrowableInput(true)) return;
 	if (Combat && HasEquippedWeapon() && !bEliminated)
 	{
 		// Cancel sprinting before firing
@@ -880,6 +887,7 @@ void ATPSCPPCharacter::DoFirePressed()
 
 void ATPSCPPCharacter::DoFireReleased()
 {
+	if (Combat && Combat->RouteThrowableInput(false)) return;
 	if (Combat && HasEquippedWeapon())
 	{
 		Combat->FireButtonPressed(false);
@@ -1363,6 +1371,7 @@ void ATPSCPPCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 
 void ATPSCPPCharacter::Server_SetAimState_Implementation(EAimState NewState)
 {
+	if (NewState != EAimState::Hipfire && !HasEquippedWeapon()) return;
 	if (NewState == EAimState::Shoulder || NewState == EAimState::ADS)
 	{
 		if (AimState != EAimState::Hipfire && !(AimState == EAimState::Shoulder && NewState == EAimState::ADS))
@@ -1498,8 +1507,8 @@ void ATPSCPPCharacter::Elim()
 	if (bEliminated) return;
 	MulticastElim();
 
-	// Destroy the actor after 5 seconds
-	GetWorldTimerManager().SetTimer(ElimTimer, this, &ATPSCPPCharacter::ElimTimerFinished, 5.f);
+	const float Delay = GameModeRef && GameModeRef->IsRoom() ? GetDefault<URoomRules>()->RespawnSeconds : 5.f;
+ GetWorldTimerManager().SetTimer(ElimTimer, this, &ATPSCPPCharacter::ElimTimerFinished, Delay);
 }
 
 
@@ -1511,7 +1520,11 @@ void ATPSCPPCharacter::MulticastElim_Implementation()
 	if (HasAuthority() || IsLocallyControlled()) SetLeanDirection(0);
 	bSprintAfterStanding = false;
 	SetStateTag(TPSCPPGameplayTags::State_Crouching, false);
-	if (HasAuthority() && Combat) Combat->ClearReserves();
+	if (HasAuthority() && Combat)
+	{
+		Combat->ReleaseHeldGrenade(true, FVector::ZeroVector);
+		Combat->ClearReserves();
+	}
 
 	// Stop movement and input so the eliminated character cannot keep acting
 	GetCharacterMovement()->DisableMovement();
@@ -1534,7 +1547,7 @@ void ATPSCPPCharacter::MulticastElim_Implementation()
 
 	// Stop sprinting so the corpse does not keep the replicated sprint state.
 	bIsSprinting = false;
-	StopSprintAbility();
+	if (HasAuthority()) StopSprintAbility();
 
 	// Disable capsule and child mesh collision queries so the corpse cannot block or be picked up
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -1622,8 +1635,11 @@ void ATPSCPPCharacter::PollInit()
 		PlayerStateRef = GetPlayerState<ATPSCPPPlayerState>();
 		if (PlayerStateRef)
 		{
-			PlayerStateRef->AddToScore(0.0f);
-			PlayerStateRef->AddToDefeats(0.0f);
+			if (ATPSCPPPlayerController* LocalPC = Cast<ATPSCPPPlayerController>(GetController()); LocalPC && LocalPC->IsLocalController())
+			{
+				LocalPC->SetScoreHUD(PlayerStateRef->GetScore());
+				LocalPC->SetDefeatsHUD(PlayerStateRef->Defeats);
+			}
 		}
 	}
 

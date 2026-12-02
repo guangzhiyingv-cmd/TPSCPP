@@ -45,6 +45,11 @@ void ATPSCPPPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME(ATPSCPPPlayerState, Defeats);
+ DOREPLIFETIME(ATPSCPPPlayerState, Loadout);
+ DOREPLIFETIME_CONDITION(ATPSCPPPlayerState, ThrowableRemaining, COND_OwnerOnly);
+ DOREPLIFETIME(ATPSCPPPlayerState, bRoomReady);
+ DOREPLIFETIME(ATPSCPPPlayerState, bEditingLoadout);
+ DOREPLIFETIME(ATPSCPPPlayerState, RespawnAt);
 	DOREPLIFETIME(ATPSCPPPlayerState, WarmupStartTime);
 	DOREPLIFETIME(ATPSCPPPlayerState, WarmupTime);
 	DOREPLIFETIME(ATPSCPPPlayerState, MatchStartTime);

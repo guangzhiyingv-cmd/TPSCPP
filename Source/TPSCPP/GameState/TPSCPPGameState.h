@@ -2,7 +2,17 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameState.h"
+#include "Flow/RoomRules.h"
 #include "TPSCPPGameState.generated.h"
+
+USTRUCT()
+struct FRoomStanding
+{
+ GENERATED_BODY()
+ UPROPERTY() FString PlayerName;
+ UPROPERTY() int32 Kills = 0;
+ UPROPERTY() int32 Deaths = 0;
+};
 
 UCLASS()
 class TPSCPP_API ATPSCPPGameState : public AGameState
@@ -10,6 +20,14 @@ class TPSCPP_API ATPSCPPGameState : public AGameState
 	GENERATED_BODY()
 
 public:
+ UPROPERTY(Replicated) ERoomKind RoomKind = ERoomKind::None;
+ UPROPERTY(Replicated, BlueprintReadOnly, Category="Room") float ReadyDeadline = 0;
+ UPROPERTY(Replicated) FString RoomCode;
+ UPROPERTY(ReplicatedUsing=OnRep_Standings) TArray<FRoomStanding> Standings;
+ uint32 StandingsRevision = 0;
+ void CaptureStandings();
+ UFUNCTION() void OnRep_Standings() { ++StandingsRevision; }
+ UPROPERTY(Replicated) bool bOpponentLeft = false;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	/** Recalculates the player with the most kills from all player states. Server only. */

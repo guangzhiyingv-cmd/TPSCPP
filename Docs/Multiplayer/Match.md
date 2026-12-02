@@ -2,6 +2,8 @@
 
 [联机与对局设计](../MultiplayerDesign.md) / 对战地图
 
+从 MainMenu 进入的房间使用[正式死斗规则](PlayerFlow.md)。下面的时长和自动重开用于单独启动 GameLevel 的开发入口。
+
 ## 比赛阶段与可调参数
 
 | 阶段 | 服务端推进条件 | 本地显示 |

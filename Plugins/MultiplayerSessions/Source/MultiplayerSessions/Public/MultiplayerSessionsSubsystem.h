@@ -23,10 +23,18 @@ class MULTIPLAYERSESSIONS_API UMultiplayerSessionsSubsystem : public UGameInstan
     GENERATED_BODY()
 public:
     UMultiplayerSessionsSubsystem();
+    virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+
+    virtual void Deinitialize() override;
+    static FString RoomLookupKey(const FString& RoomCode);
+    void EnableRoomInvites();
+    bool ShowRoomInvite(const FString& RoomCode);
+    DECLARE_MULTICAST_DELEGATE_OneParam(FRoomInvite,const FString&);
+    FRoomInvite OnRoomInvite;
 
     // ---- Public API ----
-    void CreateSession(int32 NumPublicConnections, FString MatchType);
-    void FindSessions(int32 MaxSearchResults);
+    void CreateSession(int32 NumPublicConnections, FString MatchType, bool bPrivate = false, FString RoomCode = {});
+    void FindSessions(int32 MaxSearchResults, FString RoomCode = {}, bool bRoomsOnly = false);
     void JoinSession(const FOnlineSessionSearchResult& SessionResult);
     void DestroySession();
     void StartSession() {}
@@ -46,6 +54,7 @@ protected:
     void OnDestroySessionComplete(FName SessionName, bool bWasSuccessful);
 
 private:
+    TSharedPtr<class FSteamRoomInvite> SteamInvite;
     // Delegate handles
     FDelegateHandle CreateSessionCompleteDelegateHandle;
     FDelegateHandle FindSessionsCompleteDelegateHandle;
@@ -67,4 +76,6 @@ private:
     bool bCreateSessionOnDestroy{false};
     int32 PendingNumPublicConnections{0};
     FString PendingMatchType;
+    bool bPendingPrivate = false;
+    FString PendingCode;
 };

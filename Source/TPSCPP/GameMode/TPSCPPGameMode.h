@@ -23,6 +23,15 @@ public:
 
 	virtual void RequestRespawn(class ACharacter* ElimmedCharacter, class AController* ElimmedController);
 
+ virtual void InitGameState() override;
+ virtual void PreLogin(const FString& Options,const FString& Address,const FUniqueNetIdRepl& Id,FString& Error) override;
+ virtual bool PlayerCanRestart_Implementation(APlayerController* Player) override;
+ virtual UClass* GetDefaultPawnClassForController_Implementation(AController* Controller) override;
+ virtual void FinishRestartPlayer(AController* Player, const FRotator& Rotation) override;
+ void UpdateRoomWaiting();
+ void ResetRoomRound();
+ bool IsRoom() const;
+
 protected:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void HandleMatchHasStarted() override;
@@ -67,6 +76,7 @@ protected:
 	void DestroyAllPlayerPawns();
 
 private:
+	TArray<TWeakObjectPtr<class AWeapon>> RoundWeapons;
 	bool bWarmupCountdownStarted = false;
 	float WarmupStartTime = 0.f;
 	float MatchStartTime = 0.f;

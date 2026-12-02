@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
+#include "Flow/RoomRules.h"
 #include "TPSCPPPlayerController.generated.h"
 
 class UInputMappingContext;
@@ -14,6 +15,14 @@ class ATPSCPPPlayerController : public APlayerController
 
 public:
 	ATPSCPPPlayerController();
+ UFUNCTION(BlueprintCallable, Category="Room") void SubmitRoomReady(bool Ready,FRoomLoadout Selection);
+ UFUNCTION(BlueprintCallable, Category="Room") void EditRoomLoadout(bool Editing,FRoomLoadout Selection);
+ UFUNCTION(Server,Reliable) void ServerRoomReady(bool Ready, FRoomLoadout Selection);
+ UFUNCTION(Server,Reliable) void ServerRoomEdit(bool Editing,FRoomLoadout Selection);
+ void ToggleRoomExit();
+ virtual void ClientReturnToMainMenuWithTextReason_Implementation(const FText& ReturnReason) override;
+ bool UpdateRoomScreen();
+ UPROPERTY(Transient) TObjectPtr<class URoomScreen> RoomScreen;
 
 	void SetHealthHUD(float Health, float MaxHealth);
 	void SetScoreHUD(float Score);

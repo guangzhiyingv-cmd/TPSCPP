@@ -79,6 +79,9 @@ class ATPSCPPCharacter : public ACharacter, public IAbilitySystemInterface
 	UPROPERTY(EditDefaultsOnly, Category="Camera|First Person")
 	FName FirstPersonGripSocket = TEXT("hand_rSocket");
 
+	UPROPERTY(EditDefaultsOnly, Category="Equipment|Throwable")
+	FName ThrowableGripSocket = TEXT("MiddleFinger1_L");
+
 	UPROPERTY(Transient)
 	TObjectPtr<USkeletalMeshComponent> FirstPersonSource;
 
@@ -205,6 +208,11 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category="Input")
 	UInputAction* CrouchAction;
+	UPROPERTY(EditDefaultsOnly, Category="Input|Equipment") TObjectPtr<UInputAction> PrimarySlotAction;
+	UPROPERTY(EditDefaultsOnly, Category="Input|Equipment") TObjectPtr<UInputAction> SecondarySlotAction;
+	UPROPERTY(EditDefaultsOnly, Category="Input|Equipment") TObjectPtr<UInputAction> ThrowableSlotAction;
+	UPROPERTY(EditDefaultsOnly, Category="Input|Equipment") TObjectPtr<UInputAction> CycleUpSlotAction;
+	UPROPERTY(EditDefaultsOnly, Category="Input|Equipment") TObjectPtr<UInputAction> CycleDownSlotAction;
 
 	// Signed direction is negative for left and positive for right.
 	UPROPERTY(EditDefaultsOnly, Category="Input")
@@ -447,6 +455,7 @@ public:
 	bool ResolveCustomMesh();
 
 	FName GetWeaponGripSocket() const { return FirstPersonGripSocket; }
+	FName GetThrowableGripSocket() const { return ThrowableGripSocket; }
 
 	/** Returns the Blueprint-owned custom mesh used for weapon attachment. */
 	UFUNCTION(BlueprintPure, Category = "Custom Mesh")
@@ -479,6 +488,7 @@ public:
 	/** Returns true if the character currently has a weapon equipped. */
 	UFUNCTION(BlueprintCallable, Category="Combat")
 	bool HasEquippedWeapon() const;
+	bool IsEliminated() const { return bEliminated; }
 
 	/** Returns whether the character is currently reloading its equipped weapon. */
 	UFUNCTION(BlueprintCallable, Category = "Combat")

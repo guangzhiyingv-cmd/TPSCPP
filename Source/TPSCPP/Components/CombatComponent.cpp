@@ -1,4 +1,6 @@
 #include "Components/CombatComponent.h"
+#include "Weapon/HandGrenade.h"
+#include "Flow/RoomRules.h"
 #include "AbilitySystemComponent.h"
 #include "AbilitySystem/TPSCPPGameplayTags.h"
 #include "Character/TPSCPPCharacter.h"
@@ -51,6 +53,9 @@ void UCombatComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
+	DOREPLIFETIME(UCombatComponent, HeldGrenade);
+	DOREPLIFETIME_CONDITION(UCombatComponent, PrimaryWeapon, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(UCombatComponent, SecondaryWeapon, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(UCombatComponent, Reserves, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(UCombatComponent, OverlappingWeapon, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(UCombatComponent, EquippedWeapon, COND_None);
@@ -115,6 +120,10 @@ void UCombatComponent::EquipWeapon(AWeapon* WeaponToEquip)
 	DropEquippedWeapon();
 
 	EquippedWeapon = WeaponToEquip;
+	LastGunSlot = GetDefault<URoomRules>()->IsSidearm(*WeaponToEquip) ? EEquipmentChoice::Secondary : EEquipmentChoice::Primary;
+	(LastGunSlot == EEquipmentChoice::Primary ? PrimaryWeapon : SecondaryWeapon) = WeaponToEquip;
+	WeaponToEquip->SetActorHiddenInGame(false);
+	WeaponToEquip->SetActorEnableCollision(true);
 	Character->OnEquippedWeaponChanged();
 	EquippedWeapon->SetOwner(Character);
 	EquippedWeapon->SetWeaponState(EWeaponState::EWS_Equipped);
@@ -154,6 +163,8 @@ void UCombatComponent::DropEquippedWeapon()
 		Character->CancelReloadAbility();
 	}
 
+	if (PrimaryWeapon == EquippedWeapon) PrimaryWeapon = nullptr;
+	if (SecondaryWeapon == EquippedWeapon) SecondaryWeapon = nullptr;
 	EquippedWeapon->Dropped();
 	EquippedWeapon = nullptr;
 	if (Character) Character->bIsEquipped = false;
@@ -168,7 +179,15 @@ void UCombatComponent::DropEquippedWeapon()
 void UCombatComponent::OnRep_EquippedWeapon()
 {
 	if (!Character) return;
+	bFireButtonPressed = false;
+	bUseContinuousRecoil = false;
+	if (Character->IsLocallyControlled()) Character->DoShoulderAimEnd();
 	Character->OnEquippedWeaponChanged();
+	if (!EquippedWeapon)
+	{
+		Character->LinkAnimLayer(Character->GetDefaultAnimLayer());
+		Character->SetMovementFacing(true);
+	}
 	UpdateAmmoHUD();
 
 	if (EquippedWeapon)

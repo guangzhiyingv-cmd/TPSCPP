@@ -2,6 +2,7 @@
 
 #include "MultiplayerSessionsSubsystem.h"
 #include "OnlineSubsystem.h"
+#include "OnlineSubsystemUtils.h"
 #include "OnlineSessionSettings.h"
 #include "Online/OnlineSessionNames.h"
 #include "Engine/LocalPlayer.h"
@@ -12,7 +13,12 @@ UMultiplayerSessionsSubsystem::UMultiplayerSessionsSubsystem()
     , JoinSessionCompleteDelegate(FOnJoinSessionCompleteDelegate::CreateUObject(this, &ThisClass::OnJoinSessionComplete))
     , DestroySessionCompleteDelegate(FOnDestroySessionCompleteDelegate::CreateUObject(this, &ThisClass::OnDestroySessionComplete))
 {
-    IOnlineSubsystem* Subsystem = IOnlineSubsystem::Get();
+    }
+
+void UMultiplayerSessionsSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+    Super::Initialize(Collection);
+    IOnlineSubsystem* Subsystem = Online::GetSubsystem(GetWorld());
     if (Subsystem)
     {
         SessionInterface = Subsystem->GetSessionInterface();
@@ -23,7 +29,7 @@ UMultiplayerSessionsSubsystem::UMultiplayerSessionsSubsystem()
 // CreateSession
 // ========================================================================
 
-void UMultiplayerSessionsSubsystem::CreateSession(int32 NumPublicConnections, FString MatchType)
+void UMultiplayerSessionsSubsystem::CreateSession(int32 NumPublicConnections, FString MatchType, bool bPrivate, FString RoomCode)
 {
     if (!SessionInterface.IsValid())
     {
@@ -38,6 +44,8 @@ void UMultiplayerSessionsSubsystem::CreateSession(int32 NumPublicConnections, FS
         bCreateSessionOnDestroy = true;
         PendingNumPublicConnections = NumPublicConnections;
         PendingMatchType = MatchType;
+        bPendingPrivate = bPrivate;
+        PendingCode = RoomCode;
         DestroySession();
         return;
     }
@@ -47,7 +55,7 @@ void UMultiplayerSessionsSubsystem::CreateSession(int32 NumPublicConnections, FS
 
     // Configure session settings
     LastSessionSettings = MakeShareable(new FOnlineSessionSettings());
-    LastSessionSettings->bIsLANMatch = IOnlineSubsystem::Get()->GetSubsystemName()=="NULL"?true:false;
+    LastSessionSettings->bIsLANMatch = Online::GetSubsystem(GetWorld())->GetSubsystemName() == TEXT("NULL");
     LastSessionSettings->NumPublicConnections = NumPublicConnections;
     LastSessionSettings->bAllowJoinInProgress = true;
     LastSessionSettings->bAllowJoinViaPresence = true;
@@ -55,7 +63,15 @@ void UMultiplayerSessionsSubsystem::CreateSession(int32 NumPublicConnections, FS
     LastSessionSettings->bUsesPresence = true;
     LastSessionSettings->bUseLobbiesIfAvailable = true;
     LastSessionSettings->Set(FName("MatchType"), MatchType, EOnlineDataAdvertisementType::ViaOnlineServiceAndPing);
-    LastSessionSettings->BuildUniqueId = 1;
+    if (!RoomCode.IsEmpty())
+    {
+        LastSessionSettings->bAllowInvites = true;
+        // Exact-code rooms are excluded from the public pool. A second admission check runs on the host.
+        LastSessionSettings->bShouldAdvertise = true;
+        LastSessionSettings->Set(FName("RoomPool"), FString(bPrivate ? TEXT("TPSPrivate") : TEXT("TPSPublic")), EOnlineDataAdvertisementType::ViaOnlineService);
+        LastSessionSettings->Set(FName("RoomLookup"), RoomLookupKey(RoomCode), EOnlineDataAdvertisementType::ViaOnlineService);
+        LastSessionSettings->Set(FName("RoomPhase"), FString(TEXT("Waiting")), EOnlineDataAdvertisementType::ViaOnlineService);
+    }
 
     // Validate LocalPlayer and UniqueNetId
     const ULocalPlayer* LocalPlayer = GetWorld()->GetFirstLocalPlayerFromController();
@@ -66,7 +82,7 @@ void UMultiplayerSessionsSubsystem::CreateSession(int32 NumPublicConnections, FS
         return;
     }
 
-    SessionInterface->CreateSession(*LocalPlayer->GetPreferredUniqueNetId(), NAME_GameSession, *LastSessionSettings);
+    if (!SessionInterface->CreateSession(*LocalPlayer->GetPreferredUniqueNetId(), NAME_GameSession, *LastSessionSettings) && CreateSessionCompleteDelegateHandle.IsValid()) OnCreateSessionComplete(NAME_GameSession, false);
 }
 
 void UMultiplayerSessionsSubsystem::OnCreateSessionComplete(FName SessionName, bool bWasSuccessful)
@@ -75,6 +91,7 @@ void UMultiplayerSessionsSubsystem::OnCreateSessionComplete(FName SessionName, b
     {
         SessionInterface->ClearOnCreateSessionCompleteDelegate_Handle(CreateSessionCompleteDelegateHandle);
     }
+    CreateSessionCompleteDelegateHandle.Reset();
     MultiplayerOnCreateSessionComplete.Broadcast(bWasSuccessful);
 }
 
@@ -82,7 +99,7 @@ void UMultiplayerSessionsSubsystem::OnCreateSessionComplete(FName SessionName, b
 // FindSessions
 // ========================================================================
 
-void UMultiplayerSessionsSubsystem::FindSessions(int32 MaxSearchResults)
+void UMultiplayerSessionsSubsystem::FindSessions(int32 MaxSearchResults, FString RoomCode, bool bRoomsOnly)
 {
     if (!SessionInterface.IsValid())
     {
@@ -95,7 +112,9 @@ void UMultiplayerSessionsSubsystem::FindSessions(int32 MaxSearchResults)
     // Configure search parameters
     LastSessionSearch = MakeShareable(new FOnlineSessionSearch());
     LastSessionSearch->MaxSearchResults = MaxSearchResults;
-    LastSessionSearch->bIsLanQuery = false;
+    LastSessionSearch->bIsLanQuery = Online::GetSubsystem(GetWorld())->GetSubsystemName() == TEXT("NULL");
+    if (bRoomsOnly && RoomCode.IsEmpty()) LastSessionSearch->QuerySettings.Set(FName("RoomPool"), FString(TEXT("TPSPublic")), EOnlineComparisonOp::Equals);
+    if (!RoomCode.IsEmpty()) LastSessionSearch->QuerySettings.Set(FName("RoomLookup"), RoomLookupKey(RoomCode), EOnlineComparisonOp::Equals);
     LastSessionSearch->QuerySettings.Set(FName("LOBBYSEARCH"), true, EOnlineComparisonOp::Equals);
 
     // Validate LocalPlayer and UniqueNetId
@@ -107,7 +126,7 @@ void UMultiplayerSessionsSubsystem::FindSessions(int32 MaxSearchResults)
         return;
     }
 
-    SessionInterface->FindSessions(*LocalPlayer->GetPreferredUniqueNetId(), LastSessionSearch.ToSharedRef());
+    if (!SessionInterface->FindSessions(*LocalPlayer->GetPreferredUniqueNetId(), LastSessionSearch.ToSharedRef()) && FindSessionsCompleteDelegateHandle.IsValid()) OnFindSessionsComplete(false);
 }
 
 void UMultiplayerSessionsSubsystem::OnFindSessionsComplete(bool bWasSuccessful)
@@ -117,6 +136,7 @@ void UMultiplayerSessionsSubsystem::OnFindSessionsComplete(bool bWasSuccessful)
         SessionInterface->ClearOnFindSessionsCompleteDelegate_Handle(FindSessionsCompleteDelegateHandle);
     }
 
+    FindSessionsCompleteDelegateHandle.Reset();
     TArray<FOnlineSessionSearchResult> Results;
     if (bWasSuccessful && LastSessionSearch.IsValid())
     {
@@ -147,7 +167,7 @@ void UMultiplayerSessionsSubsystem::JoinSession(const FOnlineSessionSearchResult
         return;
     }
 
-    SessionInterface->JoinSession(*LocalPlayer->GetPreferredUniqueNetId(), NAME_GameSession, SessionResult);
+    if (!SessionInterface->JoinSession(*LocalPlayer->GetPreferredUniqueNetId(), NAME_GameSession, SessionResult) && JoinSessionCompleteDelegateHandle.IsValid()) OnJoinSessionComplete(NAME_GameSession, EOnJoinSessionCompleteResult::UnknownError);
 }
 
 void UMultiplayerSessionsSubsystem::OnJoinSessionComplete(FName SessionName, EOnJoinSessionCompleteResult::Type Result)
@@ -156,6 +176,7 @@ void UMultiplayerSessionsSubsystem::OnJoinSessionComplete(FName SessionName, EOn
     {
         SessionInterface->ClearOnJoinSessionCompleteDelegate_Handle(JoinSessionCompleteDelegateHandle);
     }
+    JoinSessionCompleteDelegateHandle.Reset();
     MultiplayerOnJoinSessionComplete.Broadcast(Result);
 }
 
@@ -172,7 +193,7 @@ void UMultiplayerSessionsSubsystem::DestroySession()
     }
 
     DestroySessionCompleteDelegateHandle = SessionInterface->AddOnDestroySessionCompleteDelegate_Handle(DestroySessionCompleteDelegate);
-    SessionInterface->DestroySession(NAME_GameSession);
+    if (!SessionInterface->DestroySession(NAME_GameSession) && DestroySessionCompleteDelegateHandle.IsValid()) OnDestroySessionComplete(NAME_GameSession, false);
 }
 
 void UMultiplayerSessionsSubsystem::OnDestroySessionComplete(FName SessionName, bool bWasSuccessful)
@@ -183,10 +204,12 @@ void UMultiplayerSessionsSubsystem::OnDestroySessionComplete(FName SessionName, 
     }
 
     // If DestroySession was called as part of the deferred creation flow, proceed to create
+    DestroySessionCompleteDelegateHandle.Reset();
     if (bCreateSessionOnDestroy)
     {
         bCreateSessionOnDestroy = false;
-        CreateSession(PendingNumPublicConnections, PendingMatchType);
+        if (bWasSuccessful) CreateSession(PendingNumPublicConnections, PendingMatchType, bPendingPrivate, PendingCode);
+        else MultiplayerOnCreateSessionComplete.Broadcast(false);
         return;
     }
 

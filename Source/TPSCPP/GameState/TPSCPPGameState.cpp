@@ -1,5 +1,5 @@
 #include "GameState/TPSCPPGameState.h"
-#include "GameFramework/PlayerState.h"
+#include "PlayerState/TPSCPPPlayerState.h"
 #include "Net/UnrealNetwork.h"
 
 void ATPSCPPGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -8,6 +8,11 @@ void ATPSCPPGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 
 	DOREPLIFETIME(ATPSCPPGameState, TopKillerName);
 	DOREPLIFETIME(ATPSCPPGameState, TopKills);
+ DOREPLIFETIME(ATPSCPPGameState, RoomKind);
+ DOREPLIFETIME(ATPSCPPGameState, ReadyDeadline);
+ DOREPLIFETIME(ATPSCPPGameState, RoomCode);
+ DOREPLIFETIME(ATPSCPPGameState, Standings);
+ DOREPLIFETIME(ATPSCPPGameState, bOpponentLeft);
 }
 
 void ATPSCPPGameState::UpdateTopKiller()
@@ -28,6 +33,24 @@ void ATPSCPPGameState::UpdateTopKiller()
 			TopKillerName = PS->GetPlayerName();
 		}
 	}
+}
+
+void ATPSCPPGameState::CaptureStandings()
+{
+ Standings.Reset();
+ for (const auto& State : PlayerArray)
+ {
+  if (const auto* PS = Cast<ATPSCPPPlayerState>(State))
+  {
+   auto& Entry = Standings.AddDefaulted_GetRef();
+   Entry.PlayerName = PS->GetPlayerName();
+   Entry.Kills = FMath::RoundToInt(PS->GetScore());
+   Entry.Deaths = PS->Defeats;
+  }
+ }
+ Standings.StableSort([](const FRoomStanding& A,const FRoomStanding& B) {return A.Kills > B.Kills;});
+ ++StandingsRevision;
+ ForceNetUpdate();
 }
 
 void ATPSCPPGameState::OnRep_TopKiller()

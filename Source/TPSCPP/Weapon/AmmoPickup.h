@@ -11,6 +11,7 @@ class TPSCPP_API AAmmoPickup : public AActor
 	GENERATED_BODY()
 public:
 	AAmmoPickup();
+	virtual void BeginPlay() override;
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void PostInitializeComponents() override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
