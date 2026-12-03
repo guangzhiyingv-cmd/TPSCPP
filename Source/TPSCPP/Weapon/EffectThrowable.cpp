@@ -1,5 +1,6 @@
 #include "Weapon/EffectThrowable.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/SphereComponent.h"
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -42,17 +43,23 @@ AFireBottle::AFireBottle()
 	SetBodyAsset(Mesh.Object);
 	Effect = EThrowableEffect::Fire;
 	Trigger = ETrigger::OnImpact;
+	Collision->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+	Collision->SetCollisionResponseToChannel(ECC_PhysicsBody, ECR_Block);
+	Flight->bShouldBounce = false;
 }
 void AFireBottle::BeginPlay()
 {
 	Super::BeginPlay();
 	if (HasAuthority())
-		Flight->OnProjectileBounce.AddDynamic(this, &ThisClass::OnContact);
+	{
+		Collision->IgnoreActorWhenMoving(GetInstigator(), true);
+		Flight->OnProjectileStop.AddDynamic(this, &ThisClass::OnContact);
+	}
 }
-void AFireBottle::OnContact(const FHitResult &Hit, const FVector &Velocity)
+void AFireBottle::OnContact(const FHitResult &Hit)
 {
-	if (IsArmed() && !GetAttachParentActor())
-		FinishPayload();
+	if (Hit.bBlockingHit && IsArmed() && !GetAttachParentActor())
+		FinishPayload(Hit.ImpactPoint + Hit.ImpactNormal);
 }
 float AEffectThrowable::ApplyPayload(const FVector &Center)
 {

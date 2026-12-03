@@ -27,7 +27,7 @@ protected:
 	ETrigger Trigger = ETrigger::OnPress;
 	// Returns the lifetime of a shell that continues to emit after activation.
 	virtual float ApplyPayload(const FVector& Center);
-	void FinishPayload();
+	void FinishPayload(const FVector& Center);
 	void StartFuse();
 	void LifeSpanExpired() override;
 	TWeakObjectPtr<AController> Thrower;

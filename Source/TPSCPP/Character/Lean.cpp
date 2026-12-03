@@ -52,16 +52,21 @@ FVector ATPSCPPCharacter::GetLeanEyeOffset(const FVector& NeutralEye) const
 	return Delta * LimitLeanTravel(NeutralEye, Delta, LeanProbeRadius);
 }
 
+FVector ATPSCPPCharacter::GetLeanShoulderOffset(const FVector& Base, float ArmLength, const FRotator& ViewRotation) const
+{
+	// Mirror the current third-person offset as the player crosses to the far shoulder.
+	const float Opposite = Base.Y < 0.f ? FMath::Max(LeanAlpha, 0.f) : FMath::Max(-LeanAlpha, 0.f);
+	const float Clearance = ArmLength * FMath::Tan(FMath::DegreesToRadians(LeftLeanClearanceAngle));
+	const FVector Reach = GetActorRightVector() * (LeanAlpha * GetLeanReach());
+	FVector Offset = ViewRotation.UnrotateVector(Reach);
+	Offset.Y -= 2.f * Base.Y * Opposite + Clearance * FMath::Max(-LeanAlpha, 0.f);
+	return Offset;
+}
+
 void ATPSCPPCharacter::ApplyLeanShoulderOffset()
 {
-	// Mirror the current third-person timeline offset as the player crosses to the far shoulder.
 	const FVector Base = CameraBoom->SocketOffset - LastLeanSocketOffset;
-	const float Opposite = Base.Y < 0.f ? FMath::Max(LeanAlpha, 0.f) : FMath::Max(-LeanAlpha, 0.f);
-	const float Clearance = CameraBoom->TargetArmLength * FMath::Tan(FMath::DegreesToRadians(LeftLeanClearanceAngle));
-	// Apply the lean after boom tracking lag, before the camera collision sweep.
-	const FVector Reach = GetActorRightVector() * (LeanAlpha * GetLeanReach());
-	LastLeanSocketOffset = CameraBoom->GetTargetRotation().UnrotateVector(Reach);
-	LastLeanSocketOffset.Y -= 2.f * Base.Y * Opposite + Clearance * FMath::Max(-LeanAlpha, 0.f);
+	LastLeanSocketOffset = GetLeanShoulderOffset(Base, CameraBoom->TargetArmLength, CameraBoom->GetTargetRotation());
 	CameraBoom->SocketOffset = Base + LastLeanSocketOffset;
 }
 

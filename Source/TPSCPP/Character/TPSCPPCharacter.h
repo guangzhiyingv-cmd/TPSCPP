@@ -278,6 +278,7 @@ protected:
 	void SetLeanDirection(int8 Direction);
 	void UpdateLean(float DeltaSeconds);
 	FVector GetLeanEyeOffset(const FVector& NeutralEye) const;
+	FVector GetLeanShoulderOffset(const FVector& Base, float ArmLength, const FRotator& ViewRotation) const;
 	float LimitLeanTravel(const FVector& Start, const FVector& Delta, float Radius) const;
 
 	UFUNCTION(Server, Reliable)
@@ -509,6 +510,7 @@ public:
 	/** Returns the current aim state. */
 	UFUNCTION(BlueprintCallable, Category="Combat")
 	EAimState GetAimState() const { return AimState; }
+	void GetFlashExposureView(FVector& Location, FRotator& Rotation) const;
 
 	TSubclassOf<UCameraShakeBase> GetLandingCameraShake() const { return LandingCameraShake; }
 

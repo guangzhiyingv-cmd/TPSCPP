@@ -37,7 +37,7 @@ public:
 	AFireBottle();
 protected:
 	void BeginPlay() override;
-	UFUNCTION() void OnContact(const FHitResult& Hit, const FVector& Velocity);
+	UFUNCTION() void OnContact(const FHitResult& Hit);
 };
 UCLASS()
 class UGA_SmokeGrenade : public UGA_HandGrenade

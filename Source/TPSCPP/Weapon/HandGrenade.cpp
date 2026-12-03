@@ -113,16 +113,15 @@ void AHandGrenade::Release(FVector Direction, bool Drop)
 void AHandGrenade::LifeSpanExpired()
 {
 	if (bSpent) Super::LifeSpanExpired();
-	else FinishPayload();
+	else FinishPayload(GetActorLocation());
 }
 
-void AHandGrenade::FinishPayload()
+void AHandGrenade::FinishPayload(const FVector& Center)
 {
 	if (!HasAuthority() || bSpent) return;
 	bSpent = true;
 	// The spent projectile must not occlude its own payload's visibility or floor queries.
 	Collision->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	const FVector Center = GetActorLocation();
 	if (auto* Holder = Cast<ATPSCPPCharacter>(GetAttachParentActor()))
 	{
 		MulticastToss(Holder, true);

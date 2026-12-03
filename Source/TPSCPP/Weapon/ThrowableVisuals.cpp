@@ -17,6 +17,11 @@ void AThrowableField::AddVolume(FVector Center, FVector Extent, UMaterialInterfa
 {
 	if (!ensure(VolumeMesh && Material))
 		return;
+	const FVector2D Slope = Patch ? FVector2D(-Patch->Normal.X / Patch->Normal.Z, -Patch->Normal.Y / Patch->Normal.Z)
+	                              : FVector2D::ZeroVector;
+	const double FloorPad = Extent.X * FMath::Abs(Slope.X) + Extent.Y * FMath::Abs(Slope.Y);
+	// Extend both ends of the proxy while the material keeps the original floor and flame height.
+	Extent.Z += FloorPad;
 	auto *Mesh = NewObject<UStaticMeshComponent>(this);
 	Mesh->SetupAttachment(RootComponent);
 	Mesh->SetRelativeLocation(Center - GetActorLocation());
@@ -39,8 +44,7 @@ void AThrowableField::AddVolume(FVector Center, FVector Extent, UMaterialInterfa
 		};
 		MID->SetVectorParameterValue(TEXT("AxisEdges"), Edges(0));
 		MID->SetVectorParameterValue(TEXT("DiagonalEdges"), Edges(1));
-		MID->SetVectorParameterValue(TEXT("FloorSlope"), FLinearColor(-Patch->Normal.X / Patch->Normal.Z,
-		                                                              -Patch->Normal.Y / Patch->Normal.Z, 0, 0));
+		MID->SetVectorParameterValue(TEXT("FloorSlope"), FLinearColor(Slope.X, Slope.Y, FloorPad, 0));
 	}
 	Mesh->SetMaterial(0, MID);
 	Mesh->RegisterComponent();
@@ -60,8 +64,9 @@ void AThrowableField::PlayFieldVisuals()
 		for (int32 I = 0; I < State.Ground.Num(); ++I)
 		{
 			const float Height = I == 0 ? 90.f : 70.f;
-			AddVolume(FVector(State.Ground[I].Center) + FVector::UpVector * (Height - 3),
-			          FVector(PatchRadius, PatchRadius, Height), FireMaterial, I ? .27f : 0.f, &State.Ground[I]);
+			const auto &Patch = State.Ground[I];
+			AddVolume(FVector(Patch.Center) + FVector::UpVector * (Height - 3),
+			          FVector(PatchRadius, PatchRadius, Height), FireMaterial, I ? .27f : 0.f, &Patch);
 		}
 		FRandomStream Rand(402);
 		for (int32 I = 0; I < 10; ++I)

@@ -1036,6 +1036,11 @@ void ATPSCPPCharacter::DoADSEnd()
 	{
 		FinishLocalADSView();
 	}
+	else if (HasAuthority())
+	{
+		CameraTimeline->SetPlayRate(2.f);
+		CameraTimeline->Reverse();
+	}
 
 	if (HasEquippedWeapon())
 	{
@@ -1368,8 +1373,18 @@ void ATPSCPPCharacter::Server_SetAimState_Implementation(EAimState NewState)
 		}
 	}
 
+	const EAimState PreviousState = AimState;
 	AimState = NewState;
 	SyncAimStateTags();
+
+	if (!IsLocallyControlled())
+	{
+		// Keep the authoritative boom in the same transition as the owning player's boom.
+		const bool bADS = NewState == EAimState::ADS || PreviousState == EAimState::ADS;
+		CameraTimeline->SetPlayRate(bADS ? 2.f : 1.f);
+		if (NewState == EAimState::Hipfire) CameraTimeline->Reverse();
+		else CameraTimeline->Play();
+	}
 
 	if (NewState == EAimState::Shoulder || NewState == EAimState::ADS)
 	{

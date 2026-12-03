@@ -11,6 +11,18 @@
 #include "UObject/ConstructorHelpers.h"
 #include "Materials/MaterialInterface.h"
 
+namespace
+{
+FCollisionResponseParams FireGeometry()
+{
+	FCollisionResponseParams Response(ECR_Ignore);
+	Response.CollisionResponse.SetResponse(ECC_WorldStatic, ECR_Block);
+	Response.CollisionResponse.SetResponse(ECC_WorldDynamic, ECR_Block);
+	Response.CollisionResponse.SetResponse(ECC_PhysicsBody, ECR_Block);
+	return Response;
+}
+}
+
 AThrowableField::AThrowableField()
 {
 	bReplicates = true;
@@ -42,10 +54,10 @@ void AThrowableField::InitializeField(EThrowableEffect Effect, AController *Sour
 }
 void AThrowableField::FindGroundPatches(FVector Origin)
 {
-	FCollisionObjectQueryParams Geometry(ECC_WorldStatic);
-	Geometry.AddObjectTypesToQuery(ECC_WorldDynamic);
+	const auto Geometry = FireGeometry();
+	const FCollisionQueryParams Query(SCENE_QUERY_STAT(FireGround), false, this);
 	auto GroundAt = [&](FVector P, float Depth, FHitResult &Hit) {
-		return GetWorld()->LineTraceSingleByObjectType(Hit, P, P - FVector::UpVector * Depth, Geometry) &&
+		return GetWorld()->LineTraceSingleByChannel(Hit, P, P - FVector::UpVector * Depth, ECC_Visibility, Query, Geometry) &&
 		       Hit.ImpactNormal.Z >= .62;
 	};
 	FHitResult Base;
@@ -60,9 +72,9 @@ void AThrowableField::FindGroundPatches(FVector Origin)
 			if (!GroundAt(Ahead + FVector::UpVector * 38, 76.f, Next))
 				break;
 			const float Height = FMath::Max(Previous.ImpactPoint.Z, Next.ImpactPoint.Z) + 12.f;
-			if (GetWorld()->LineTraceTestByObjectType(FVector(Previous.ImpactPoint.X, Previous.ImpactPoint.Y, Height),
-			                                          FVector(Next.ImpactPoint.X, Next.ImpactPoint.Y, Height),
-			                                          Geometry))
+			if (GetWorld()->LineTraceTestByChannel(FVector(Previous.ImpactPoint.X, Previous.ImpactPoint.Y, Height),
+			                                       FVector(Next.ImpactPoint.X, Next.ImpactPoint.Y, Height),
+			                                       ECC_Visibility, Query, Geometry))
 				break;
 			const float Rise = FVector::DotProduct(Next.ImpactPoint - Previous.ImpactPoint, Previous.ImpactNormal);
 			if (FMath::Abs(Rise) > 10.f)
@@ -111,6 +123,8 @@ void AThrowableField::FindGroundPatches(FVector Origin)
 bool AThrowableField::CoversFeet(FVector Feet) const
 {
 	const double Age = GetWorld()->GetTimeSeconds() - State.Start;
+	const auto Geometry = FireGeometry();
+	const FCollisionQueryParams Query(SCENE_QUERY_STAT(FireContact), false, this);
 	for (int32 I = 0; I < State.Ground.Num(); ++I)
 	{
 		const auto &Patch = State.Ground[I];
@@ -130,10 +144,8 @@ bool AThrowableField::CoversFeet(FVector Feet) const
 		if (Age < (I ? .27f : 0.f) || Outside || FMath::Abs(Above) > 20 ||
 		    FVector::DistSquared2D(Feet, P) > FMath::Square(PatchRadius * .93f))
 			continue;
-		FCollisionObjectQueryParams Walls;
-		Walls.AddObjectTypesToQuery(ECC_WorldStatic);
-		Walls.AddObjectTypesToQuery(ECC_WorldDynamic);
-		if (!GetWorld()->LineTraceTestByObjectType(P + FVector::UpVector * 18, Feet + FVector::UpVector * 18, Walls))
+		if (!GetWorld()->LineTraceTestByChannel(P + FVector::UpVector * 18, Feet + FVector::UpVector * 18,
+		                                       ECC_Visibility, Query, Geometry))
 			return true;
 	}
 	return false;
@@ -148,7 +160,7 @@ void AThrowableField::ExposePlayers()
 			continue;
 		FVector Eye;
 		FRotator View;
-		Pawn->GetActorEyesViewPoint(Eye, View);
+		Pawn->GetFlashExposureView(Eye, View);
 		const FVector To = GetActorLocation() - Eye;
 		FCollisionQueryParams Trace(SCENE_QUERY_STAT(FlashExposure), false, Pawn);
 		Trace.AddIgnoredActor(GetInstigator());
@@ -161,7 +173,7 @@ void AThrowableField::ExposePlayers()
 			       *GetNameSafe(Blocker.GetActor()), *GetNameSafe(Blocker.GetComponent()));
 			continue;
 		}
-		const float Facing = FVector::DotProduct(PC->GetControlRotation().Vector(), To.GetSafeNormal());
+		const float Facing = FVector::DotProduct(View.Vector(), To.GetSafeNormal());
 		const float Weight = FMath::Lerp(.13f, 1.f, FMath::SmoothStep(-.3f, .8f, Facing));
 		const float Strength = Weight * (1.f - FMath::SmoothStep(150.f, ExposureRadius, float(To.Size())));
 		if (Strength > .01f)
