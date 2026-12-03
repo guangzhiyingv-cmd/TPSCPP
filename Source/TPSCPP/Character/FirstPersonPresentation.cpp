@@ -251,7 +251,7 @@ void ATPSCPPCharacter::OnEquippedWeaponChanged()
     AWeapon* PresentedWeapon = LocalScopeWeapon ? LocalScopeWeapon.Get() : FirstPersonWeapon.Get();
     if (!PresentedWeapon || PresentedWeapon == Combat->GetEquippedWeapon()) return;
     if (AimState == EAimState::ADS) DoADSEnd();
-    else FinishLocalADSView();
+    else FinishADSView();
 }
 
 void ATPSCPPCharacter::SetFirstPersonPose(float Alpha)

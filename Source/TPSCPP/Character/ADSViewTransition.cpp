@@ -3,7 +3,6 @@
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
-#include "Components/TimelineComponent.h"
 
 void ATPSCPPCharacter::GetFlashExposureView(FVector& Location, FRotator& Rotation) const
 {
@@ -17,10 +16,9 @@ void ATPSCPPCharacter::GetFlashExposureView(FVector& Location, FRotator& Rotatio
 
 	// Rebuild a remote viewpoint from authoritative aim, stance and camera collision.
 	Rotation = GetViewRotation();
-	if (AimState == EAimState::ADS && !CameraTimeline->IsPlaying() && !IsWeaponObstructed())
+	if (bADSFirstPersonView)
 	{
-		Location = FPS_Camera->GetComponentLocation();
-		Location += GetLeanEyeOffset(Location);
+		Location = GetADSViewLocation();
 		return;
 	}
 
@@ -40,8 +38,8 @@ void ATPSCPPCharacter::GetFlashExposureView(FVector& Location, FRotator& Rotatio
 	}
 	const FTransform BoomSocket(Rotation, Location, CameraBoom->GetSocketTransform(USpringArmComponent::SocketName).GetScale3D());
 	const FTransform FollowView = FollowCamera->GetRelativeTransform() * BoomSocket;
-	Location = FollowView.GetLocation();
 	Rotation = FollowView.Rotator();
+	Location = BlendWallShoulderView(FollowView.GetLocation(), Rotation);
 }
 
 void ATPSCPPCharacter::AlignAimAtADSCameraCut()
@@ -72,27 +70,45 @@ void ATPSCPPCharacter::AlignAimAtADSCameraCut()
 			Player->SetControlRotation(Rotation);
 		}
 	}
+	SaveADSEyePlacement();
+	FPS_Camera->SetWorldLocation(NewEye);
+}
+
+void ATPSCPPCharacter::SaveADSEyePlacement()
+{
 	FADSEyePlacement& Placement = ADSEyePlacement.Emplace();
 	Placement.RelativeLocation = FPS_Camera->GetRelativeLocation();
-	Placement.OffsetInViewYaw = FRotator(0., Rotation.Yaw, 0.).UnrotateVector(NeutralEye - GetActorLocation());
-	FPS_Camera->SetWorldLocation(NewEye);
+	const FRotator ViewYaw(0., GetViewRotation().Yaw, 0.);
+	Placement.OffsetInViewYaw = ViewYaw.UnrotateVector(FPS_Camera->GetComponentLocation() - GetActorLocation());
+}
+
+FVector ATPSCPPCharacter::GetADSViewLocation() const
+{
+	const FRotator ViewYaw(0., GetViewRotation().Yaw, 0.);
+	const FVector NeutralEye = ADSEyePlacement.IsSet()
+		? GetActorLocation() + ViewYaw.RotateVector(ADSEyePlacement->OffsetInViewYaw)
+		: FPS_Camera->GetComponentLocation();
+	return NeutralEye + GetLeanEyeOffset(NeutralEye);
+}
+
+FVector ATPSCPPCharacter::BlendWallShoulderView(const FVector& Location, const FRotator& Rotation) const
+{
+	if (WallCameraBlendStartedAt < 0.)
+		return Location;
+	const double Elapsed = GetWorld()->GetTimeSeconds() - WallCameraBlendStartedAt;
+	if (Elapsed >= WallCameraBlendTime)
+		return Location;
+	const FVector Start = GetActorLocation() + FRotator(0., Rotation.Yaw, 0.).RotateVector(WallCameraStart);
+	return FMath::Lerp(Start, Location, FMath::SmoothStep(0., double(WallCameraBlendTime), Elapsed));
 }
 
 void ATPSCPPCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 {
 	if (ADSEyePlacement.IsSet() && FPS_Camera->IsActive())
-	{
-		const FRotator ViewYaw(0., GetViewRotation().Yaw, 0.);
-		const FVector NeutralEye = GetActorLocation() + ViewYaw.RotateVector(ADSEyePlacement->OffsetInViewYaw);
-		FPS_Camera->SetWorldLocation(NeutralEye + GetLeanEyeOffset(NeutralEye));
-	}
+		FPS_Camera->SetWorldLocation(GetADSViewLocation());
+
 	Super::CalcCamera(DeltaTime, OutResult);
-	if (WallCameraRemaining > 0.f && FollowCamera->IsActive())
-	{
-		WallCameraRemaining = FMath::Max(0.f, WallCameraRemaining - DeltaTime);
-		const FVector Start = GetActorLocation() + FRotator(0., OutResult.Rotation.Yaw, 0.).RotateVector(WallCameraStart);
-		OutResult.Location = FMath::Lerp(OutResult.Location, Start,
-			FMath::SmoothStep(0.f, WallCameraBlendTime, WallCameraRemaining));
-	}
+	if (FollowCamera->IsActive())
+		OutResult.Location = BlendWallShoulderView(OutResult.Location, OutResult.Rotation);
 	if (IsLocallyControlled()) UpdateLocalRifleAim(DeltaTime, OutResult);
 }

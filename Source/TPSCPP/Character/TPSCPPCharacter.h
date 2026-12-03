@@ -99,6 +99,9 @@ class ATPSCPPCharacter : public ACharacter, public IAbilitySystemInterface
 	};
 	TOptional<FADSEyePlacement> ADSEyePlacement;
 	void AlignAimAtADSCameraCut();
+	void SaveADSEyePlacement();
+	FVector GetADSViewLocation() const;
+	FVector BlendWallShoulderView(const FVector& Location, const FRotator& Rotation) const;
 	virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
 
 	mutable FRWLock RiflePoseLock;
@@ -167,7 +170,7 @@ class ATPSCPPCharacter : public ACharacter, public IAbilitySystemInterface
 	void PrepareFirstPersonWeapon(AWeapon* Weapon);
 	void ReleaseFirstPersonWeapon();
 	void SetFirstPersonPose(float Alpha);
-	void FinishLocalADSView();
+	void FinishADSView();
 	void PrepareWorldScopeReticle(AWeapon* Weapon);
 	void ConfigureScopeShadow(const AWeapon& Weapon);
 
@@ -261,7 +264,8 @@ protected:
 	uint8 ReplicatedWallTuck = 0;
 	float WallTuckAlpha = 0.f;
 	FVector WallCameraStart = FVector::ZeroVector;
-	float WallCameraRemaining = 0.f;
+	double WallCameraBlendStartedAt = -1.;
+	bool bADSFirstPersonView = false;
 	void UpdateWallTuck(float DeltaSeconds);
 	void UpdateWallADSView();
 	float ProbeWallTuck(const AWeapon& Gun) const;

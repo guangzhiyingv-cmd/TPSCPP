@@ -33,12 +33,12 @@ AThrowableField::AThrowableField()
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Smoke(TEXT("/Game/Weapons/Throwables/M_SmokeVolume"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Flash(TEXT("/Game/Weapons/Throwables/M_FlashVolume"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Fire(TEXT("/Game/Weapons/Throwables/M_FireVolume"));
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Glass(TEXT("/Game/Weapons/Throwables/M_BottleBody"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> BottleGlass(TEXT("/Game/Weapons/Throwables/M_BottleBody"));
 	VolumeMesh = Cube.Object;
 	SmokeMaterial = Smoke.Object;
 	FlashMaterial = Flash.Object;
 	FireMaterial = Fire.Object;
-	GlassMaterial = Glass.Object;
+	GlassMaterial = BottleGlass.Object;
 }
 void AThrowableField::InitializeField(EThrowableEffect Effect, AController *Source, FVector Origin)
 {

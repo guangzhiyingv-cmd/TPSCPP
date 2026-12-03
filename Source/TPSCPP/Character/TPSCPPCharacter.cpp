@@ -99,6 +99,9 @@ ATPSCPPCharacter::ATPSCPPCharacter(const FObjectInitializer& ObjectInitializer)
 	CameraTimeline = CreateDefaultSubobject<UTimelineComponent>(TEXT("CameraTimeline"));
 
 	ADSTimeline = CreateDefaultSubobject<UTimelineComponent>(TEXT("ADSTimeline"));
+	// The wall check must see the same finished timeline sample on the owner and authority.
+	ADSTimeline->AddTickPrerequisiteComponent(CameraTimeline);
+	AddTickPrerequisiteComponent(ADSTimeline);
 
 	ADSRecoilTimeline = CreateDefaultSubobject<UTimelineComponent>(TEXT("ADSRecoilTimeline"));
 
@@ -1032,14 +1035,9 @@ void ATPSCPPCharacter::DoADSEnd()
 	AimState = EAimState::Hipfire;
 	SyncAimStateTags();
 	bPendingADS = false;
-	if (IsLocallyControlled())
+	if (HasAuthority() || IsLocallyControlled())
 	{
-		FinishLocalADSView();
-	}
-	else if (HasAuthority())
-	{
-		CameraTimeline->SetPlayRate(2.f);
-		CameraTimeline->Reverse();
+		FinishADSView();
 	}
 
 	if (HasEquippedWeapon())
@@ -1057,8 +1055,19 @@ void ATPSCPPCharacter::DoADSEnd()
 	}
 }
 
-void ATPSCPPCharacter::FinishLocalADSView()
+void ATPSCPPCharacter::FinishADSView()
 {
+	bADSFirstPersonView = false;
+	WallCameraBlendStartedAt = -1.;
+	ADSTimeline->Stop();
+	CameraTimeline->SetPlayRate(2.f);
+	CameraTimeline->Reverse();
+	if (!IsLocallyControlled())
+	{
+		ADSEyePlacement.Reset();
+		return;
+	}
+
 	FPS_Camera->SetActive(false);
 	PendingADSLookInput = ADSLookSway = ADSLookSwayVelocity = FVector2D::ZeroVector;
 	if (ADSEyePlacement.IsSet())
@@ -1096,15 +1105,10 @@ void ATPSCPPCharacter::FinishLocalADSView()
 	UpdateScopeReticleVisibility(false);
 	LocalScopeWeapon = nullptr;
 
-	ADSTimeline->Stop();
-
 	if (ADSRecoilTimeline)
 	{
 		ADSRecoilTimeline->Stop();
 	}
-
-	CameraTimeline->SetPlayRate(2.f);
-	CameraTimeline->Reverse();
 }
 
 void ATPSCPPCharacter::CameraTimelineUpdate(float Value)
@@ -1120,9 +1124,20 @@ void ATPSCPPCharacter::CameraTimelineUpdate(float Value)
 
 void ATPSCPPCharacter::CameraTimelineFinished()
 {
-	if (AimState == EAimState::ADS && bPendingADS && IsLocallyControlled() && !IsWeaponObstructed())
+	AWeapon* Equipped = Combat ? Combat->GetEquippedWeapon() : nullptr;
+	if (AimState == EAimState::ADS && bPendingADS && Equipped &&
+		(HasAuthority() || IsLocallyControlled()) && !IsWeaponObstructed())
 	{
 		bPendingADS = false;
+		bADSFirstPersonView = true;
+		WallCameraBlendStartedAt = -1.;
+		if (!IsLocallyControlled())
+		{
+			SaveADSEyePlacement();
+			ADSTimeline->SetPlayRate(Equipped->ADSTimelinePlayRate);
+			ADSTimeline->PlayFromStart();
+			return;
+		}
 		AlignAimAtADSCameraCut();
 		FollowCamera->SetActive(false);
 		FPS_Camera->SetActive(true);
@@ -1131,7 +1146,7 @@ void ATPSCPPCharacter::CameraTimelineFinished()
 			CustomMeshComponent->SetVisibility(false);
 		}
 
-		if (AWeapon* Weapon = Combat->GetEquippedWeapon())
+		if (AWeapon* Weapon = Equipped)
 		{
 			Weapon->WeaponMesh->SetVisibility(false);
 
@@ -1204,7 +1219,7 @@ void ATPSCPPCharacter::CameraTimelineFinished()
 
 void ATPSCPPCharacter::ADSWeaponTimelineUpdate(float Value)
 {
-	if (!Combat) return;
+	if (!IsLocallyControlled() || !Combat) return;
 
 	if (AWeapon* Weapon = Combat->GetEquippedWeapon())
 	{
@@ -1379,11 +1394,17 @@ void ATPSCPPCharacter::Server_SetAimState_Implementation(EAimState NewState)
 
 	if (!IsLocallyControlled())
 	{
-		// Keep the authoritative boom in the same transition as the owning player's boom.
-		const bool bADS = NewState == EAimState::ADS || PreviousState == EAimState::ADS;
-		CameraTimeline->SetPlayRate(bADS ? 2.f : 1.f);
-		if (NewState == EAimState::Hipfire) CameraTimeline->Reverse();
-		else CameraTimeline->Play();
+		bPendingADS = NewState == EAimState::ADS;
+		if (PreviousState == EAimState::ADS && NewState == EAimState::Hipfire)
+		{
+			FinishADSView();
+		}
+		else
+		{
+			CameraTimeline->SetPlayRate(bPendingADS ? 2.f : 1.f);
+			if (NewState == EAimState::Hipfire) CameraTimeline->Reverse();
+			else CameraTimeline->Play();
+		}
 	}
 
 	if (NewState == EAimState::Shoulder || NewState == EAimState::ADS)
@@ -1559,10 +1580,10 @@ void ATPSCPPCharacter::MulticastElim_Implementation()
 		CustomMeshComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	}
 
-	if (IsLocallyControlled() && (FirstPersonWeapon || bPendingADS || FPS_Camera->IsActive()))
+	if ((HasAuthority() || IsLocallyControlled()) && (FirstPersonWeapon || bPendingADS || bADSFirstPersonView))
 	{
 		bPendingADS = false;
-		FinishLocalADSView();
+		FinishADSView();
 	}
 
 	// Drop the equipped weapon so it falls as a physical pickup instead of floating on the ragdoll

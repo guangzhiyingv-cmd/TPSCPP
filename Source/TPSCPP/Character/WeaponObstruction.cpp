@@ -1,7 +1,6 @@
 #include "Character/TPSCPPCharacter.h"
 #include "AbilitySystem/TPSCPPGameplayTags.h"
 #include "Animation/AnimSequence.h"
-#include "Camera/CameraComponent.h"
 #include "Components/TimelineComponent.h"
 #include "Weapon/Weapon.h"
 #include "TPSCPP.h"
@@ -55,35 +54,34 @@ void ATPSCPPCharacter::UpdateWallTuck(float DeltaSeconds)
 		SetStateTag(TPSCPPGameplayTags::State_WeaponObstructed, IsWeaponObstructed());
 		if (IsLocallyControlled() && IsWeaponObstructed()) UpdateScopeReticleVisibility(false);
 	}
-	if (IsLocallyControlled() && Gun && AimState == EAimState::ADS && !bEliminated) UpdateWallADSView();
+	if ((HasAuthority() || IsLocallyControlled()) && Gun && AimState == EAimState::ADS && !bEliminated) UpdateWallADSView();
 }
 
 void ATPSCPPCharacter::UpdateWallADSView()
 {
 	if (IsWeaponObstructed())
 	{
-		if (!FPS_Camera->IsActive()) return;
+		if (!bADSFirstPersonView) return;
 		if (ADSTimeline->GetPlaybackPosition() > KINDA_SMALL_NUMBER)
 		{
 			if (!ADSTimeline->IsReversing()) ADSTimeline->Reverse();
 			return;
 		}
 		WallCameraStart = FRotator(0., GetViewRotation().Yaw, 0.).UnrotateVector(
-			FPS_Camera->GetComponentLocation() - GetActorLocation());
-		WallCameraRemaining = WallCameraBlendTime;
-		FinishLocalADSView();
+			GetADSViewLocation() - GetActorLocation());
+		FinishADSView();
+		WallCameraBlendStartedAt = GetWorld()->GetTimeSeconds();
 		CameraTimeline->Stop();
 		CameraTimeline->SetPlaybackPosition(CameraTimeline->GetTimelineLength(), false, true);
 		bPendingADS = true;
 	}
-	else if (FPS_Camera->IsActive() && ADSTimeline->IsReversing())
+	else if (bADSFirstPersonView && ADSTimeline->IsReversing())
 	{
 		ADSTimeline->Play();
 	}
-	else if (bPendingADS && !CameraTimeline->IsPlaying() && !FPS_Camera->IsActive())
+	else if (bPendingADS && !CameraTimeline->IsPlaying() && !bADSFirstPersonView)
 	{
-		WallCameraRemaining = 0.f;
-		PrepareFirstPersonWeapon(Combat->GetEquippedWeapon());
+		if (IsLocallyControlled()) PrepareFirstPersonWeapon(Combat->GetEquippedWeapon());
 		CameraTimelineFinished();
 	}
 }
