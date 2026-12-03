@@ -276,6 +276,31 @@ class FCheckRoomRound : public IAutomationLatentCommand
 		if (!Box.IsValid() || Box->IsHidden() || Box->Quantity != BoxCount || !Box->GetActorLocation().Equals(BoxPosition) ||
 			!Placement.IsValid() || Placement->IsHidden() || !Placement->GetActorTransform().Equals(GunTransform) || PreviousCopy.IsValid())
 		{ Fail(TEXT("Round pickup or previous carried copy in wrong state")); return false; }
+		if (First)
+		{
+			AWeapon* OldPistol = Gear->GetSecondaryWeapon();
+			AWeapon* Primary = Gear->GetPrimaryWeapon();
+			if (!OldPistol || !Primary || Gear->GetEquippedWeapon() != Primary)
+			{ Fail(TEXT("Expected a stowed pistol and a drawn primary")); return false; }
+			AWeapon* MapPistol = nullptr;
+			for (TActorIterator<AWeapon> It(PC->GetWorld()); It; ++It)
+				if (It->IsNetStartupActor() && !It->IsHidden() && GetDefault<URoomRules>()->IsSidearm(**It))
+				{ MapPistol = *It; break; }
+			if (!MapPistol) { Fail(TEXT("Missing authored GameLevel pistol")); return false; }
+			const FVector PickupPoint = MapPistol->GetActorLocation();
+			Pawn->SetActorLocation(PickupPoint, false, nullptr, ETeleportType::TeleportPhysics);
+			if (Gear->GetOverlappingWeapon() != MapPistol)
+			{ Fail(TEXT("Walking onto the authored pistol did not select it for pickup")); return false; }
+			Pawn->DoEquip();
+			auto* NewPistol = Gear->GetSecondaryWeapon();
+			const double Distance = FVector::Dist(OldPistol->GetActorLocation(), PickupPoint);
+			Test.AddInfo(FString::Printf(TEXT("Stowed pistol pickup %s, dropped %s, error %.3f cm"),
+				*PickupPoint.ToString(), *OldPistol->GetActorLocation().ToString(), Distance));
+			if (!NewPistol || NewPistol == OldPistol || NewPistol == MapPistol || !MapPistol->IsHidden() ||
+				NewPistol->GetClass() != MapPistol->GetClass() || NewPistol->GetOwner() != Pawn ||
+				OldPistol->GetOwner() || Distance > .1 || Gear->GetEquippedWeapon() != Primary)
+			{ Fail(TEXT("Map pistol swap must drop the old pistol at the pickup and preserve the drawn primary")); return false; }
+		}
 		const int32 Before = Gear->GetReserveAmmo(Box->AmmoType);
 		Pawn->SetActorLocation(BoxPosition, false, nullptr, ETeleportType::TeleportPhysics);
 		Gear->SetOverlappingWeapon(nullptr);

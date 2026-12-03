@@ -154,7 +154,7 @@ AWeapon* ATPSCPPGameMode::TakeMapGun(AWeapon& Source)
 	FActorSpawnParameters Spawn;
 	Spawn.Template = &Source;
 	Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	AWeapon* Gun = GetWorld()->SpawnActor<AWeapon>(Source.GetClass(), Source.GetActorTransform(), Spawn);
+	AWeapon* Gun = GetWorld()->SpawnActorAbsolute<AWeapon>(Source.GetClass(), Source.GetActorTransform(), Spawn);
 	if (!ensure(Gun)) return nullptr;
 	RoundWeapons.Add(Gun);
 	TakenMapGuns.Add(&Source);

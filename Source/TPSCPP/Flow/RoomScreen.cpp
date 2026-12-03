@@ -224,7 +224,7 @@ TSharedRef<SWidget> URoomScreen::Build()
 		Line(Column, StatusLine);
 		auto Cancel = Button(TEXT("取消匹配"), [this]() { Directory()->Cancel(); });
 		Cancel->SetVisibility(TAttribute<EVisibility>::CreateLambda(
-		    [this]() { return Directory()->Busy() ? EVisibility::Visible : EVisibility::Collapsed; }));
+		    [this]() { return Directory()->CanCancelSearch() ? EVisibility::Visible : EVisibility::Collapsed; }));
 		Line(Column, Cancel);
 		Overlay->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(45)[Panel(Column, 430)];
 	}

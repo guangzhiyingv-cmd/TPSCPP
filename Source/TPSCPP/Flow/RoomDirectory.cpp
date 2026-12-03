@@ -274,9 +274,20 @@ void URoomDirectory::Found(bool Success, const TArray<FOnlineSessionSearchResult
 	}
 }
 
+bool URoomDirectory::CanCancelSearch() const
+{
+	return PendingMenuAction || Action == EAction::Quick || Action == EAction::Browse || Action == EAction::Code;
+}
+
 void URoomDirectory::Cancel()
 {
-	if (Action != EAction::Quick && Action != EAction::Browse && Action != EAction::Code)
+	if (PendingMenuAction)
+	{
+		PendingMenuAction = nullptr;
+		Status = TEXT("已取消搜索");
+		++Revision;
+	}
+	if (!CanCancelSearch())
 		return;
 	// Ignore the pending result. The OSS owns a single pending search.
 	bCancelled = true;

@@ -24,6 +24,7 @@ class URoomDirectory : public UGameInstanceSubsystem
 	UFUNCTION(BlueprintCallable, Category = "Room")
 	void Join(int32 Index);
 	void Cancel();
+	bool CanCancelSearch() const;
 	UFUNCTION(BlueprintCallable, Category = "Room")
 	void Leave();
 	void Invite();
