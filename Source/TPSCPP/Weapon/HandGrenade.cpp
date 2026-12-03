@@ -65,18 +65,24 @@ bool AHandGrenade::Hold(ATPSCPPCharacter& Holder)
 
 void AHandGrenade::Arm()
 {
+	bCommitted = true;
+	if (Trigger == ETrigger::OnPress) StartFuse();
+	MulticastToss(Cast<ATPSCPPCharacter>(GetInstigator()), false);
+	ForceNetUpdate();
+}
+
+void AHandGrenade::StartFuse()
+{
 	const float Duration = FMath::Max(.1f, FuseSeconds);
 	const auto* State = GetWorld()->GetGameState();
 	FuseEndsAt = (State ? State->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds()) + Duration;
 	SetLifeSpan(Duration);
-	MulticastToss(Cast<ATPSCPPCharacter>(GetInstigator()), false);
-	ForceNetUpdate();
 }
 
 float AHandGrenade::RemainingSeconds() const
 {
 	const auto* State = GetWorld()->GetGameState();
-	return IsArmed() && State ? FMath::Max(0.f, FuseEndsAt - State->GetServerWorldTimeSeconds()) : 0.f;
+	return HasFuse() && State ? FMath::Max(0.f, FuseEndsAt - State->GetServerWorldTimeSeconds()) : 0.f;
 }
 
 void AHandGrenade::Release(FVector Direction, bool Drop)
@@ -99,13 +105,23 @@ void AHandGrenade::Release(FVector Direction, bool Drop)
 	}
 	Collision->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	Flight->Velocity = Drop ? FVector::ZeroVector : Direction * ThrowSpeed + FVector::UpVector * UpwardSpeed;
+	if (Trigger == ETrigger::AfterRelease) StartFuse();
 	Flight->Activate();
 	ForceNetUpdate();
 }
 
 void AHandGrenade::LifeSpanExpired()
 {
-	if (!HasAuthority()) return;
+	if (bSpent) Super::LifeSpanExpired();
+	else FinishPayload();
+}
+
+void AHandGrenade::FinishPayload()
+{
+	if (!HasAuthority() || bSpent) return;
+	bSpent = true;
+	// The spent projectile must not occlude its own payload's visibility or floor queries.
+	Collision->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	const FVector Center = GetActorLocation();
 	if (auto* Holder = Cast<ATPSCPPCharacter>(GetAttachParentActor()))
 	{
@@ -115,11 +131,23 @@ void AHandGrenade::LifeSpanExpired()
 	auto* Mode = GetWorld()->GetAuthGameMode<ATPSCPPGameMode>();
 	if (!Mode || !Mode->IsRoom() || Mode->IsMatchInProgress())
 	{
-		MulticastExplosion(Center);
-		UGameplayStatics::ApplyRadialDamageWithFalloff(this, BaseDamage, 0.f, Center, InnerRadius, OuterRadius,
-			1.f, UDamageType::StaticClass(), {}, this, Thrower.Get(), ECC_Visibility);
+		const float EmissionSeconds = ApplyPayload(Center);
+		if (EmissionSeconds > 0.f)
+		{
+			Collision->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+			SetLifeSpan(EmissionSeconds);
+			return;
+		}
 	}
-	Super::LifeSpanExpired();
+	Destroy();
+}
+
+float AHandGrenade::ApplyPayload(const FVector& Center)
+{
+	MulticastExplosion(Center);
+	UGameplayStatics::ApplyRadialDamageWithFalloff(this, BaseDamage, 0.f, Center, InnerRadius, OuterRadius,
+		1.f, UDamageType::StaticClass(), {}, this, Thrower.Get(), ECC_Visibility);
+	return 0.f;
 }
 
 void AHandGrenade::MulticastToss_Implementation(ATPSCPPCharacter* Holder, bool Release)
@@ -150,4 +178,5 @@ void AHandGrenade::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AHandGrenade, FuseEndsAt);
+	DOREPLIFETIME(AHandGrenade, bCommitted);
 }

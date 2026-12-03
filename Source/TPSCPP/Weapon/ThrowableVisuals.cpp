@@ -1,0 +1,122 @@
+#include "Weapon/ThrowableField.h"
+#include "Weapon/ThrowableFieldCue.h"
+#include "Components/PointLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "GameFramework/GameStateBase.h"
+
+void UThrowableFieldCue::HandleGameplayCue(AActor *Target, EGameplayCueEvent::Type Type, const FGameplayCueParameters &)
+{
+	if (Type == EGameplayCueEvent::Executed)
+		if (auto *Field = Cast<AThrowableField>(Target))
+			Field->PlayFieldVisuals();
+}
+
+void AThrowableField::AddVolume(FVector Center, FVector Extent, UMaterialInterface *Material, float Delay,
+                                const FThrowableGroundPatch *Patch)
+{
+	if (!ensure(VolumeMesh && Material))
+		return;
+	auto *Mesh = NewObject<UStaticMeshComponent>(this);
+	Mesh->SetupAttachment(RootComponent);
+	Mesh->SetRelativeLocation(Center - GetActorLocation());
+	Mesh->SetRelativeScale3D(Extent / 50.);
+	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Mesh->SetGenerateOverlapEvents(false);
+	Mesh->SetCastShadow(false);
+	Mesh->SetStaticMesh(VolumeMesh);
+	auto *MID = UMaterialInstanceDynamic::Create(Material, Mesh);
+	const auto *GS = GetWorld()->GetGameState();
+	const double Age = (GS ? GS->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds()) - State.Start;
+	MID->SetScalarParameterValue(TEXT("Start"), GetWorld()->GetTimeSeconds() - Age + Delay);
+	MID->SetScalarParameterValue(TEXT("Duration"), State.Duration - Delay);
+	MID->SetVectorParameterValue(TEXT("Extent"), FLinearColor(Extent.X, Extent.Y, Extent.Z, 1));
+	if (Patch)
+	{
+		auto Edges = [&](int32 First) {
+			return FLinearColor(Patch->Edge[First] / 255.f, Patch->Edge[First + 2] / 255.f,
+			                    Patch->Edge[First + 4] / 255.f, Patch->Edge[First + 6] / 255.f);
+		};
+		MID->SetVectorParameterValue(TEXT("AxisEdges"), Edges(0));
+		MID->SetVectorParameterValue(TEXT("DiagonalEdges"), Edges(1));
+		MID->SetVectorParameterValue(TEXT("FloorSlope"), FLinearColor(-Patch->Normal.X / Patch->Normal.Z,
+		                                                              -Patch->Normal.Y / Patch->Normal.Z, 0, 0));
+	}
+	Mesh->SetMaterial(0, MID);
+	Mesh->RegisterComponent();
+}
+
+void AThrowableField::PlayFieldVisuals()
+{
+	if (State.Effect == EThrowableEffect::Smoke)
+	{
+		AddVolume(GetActorLocation() + FVector::UpVector * (SmokeExtent.Z * .82), SmokeExtent, SmokeMaterial);
+		SetActorTickEnabled(false);
+		return;
+	}
+	const bool Fire = State.Effect == EThrowableEffect::Fire;
+	if (Fire)
+	{
+		for (int32 I = 0; I < State.Ground.Num(); ++I)
+		{
+			const float Height = I == 0 ? 90.f : 70.f;
+			AddVolume(FVector(State.Ground[I].Center) + FVector::UpVector * (Height - 3),
+			          FVector(PatchRadius, PatchRadius, Height), FireMaterial, I ? .27f : 0.f, &State.Ground[I]);
+		}
+		FRandomStream Rand(402);
+		for (int32 I = 0; I < 10; ++I)
+		{
+			auto *Chip = NewObject<UStaticMeshComponent>(this);
+			Chip->SetupAttachment(RootComponent);
+			Chip->SetStaticMesh(VolumeMesh);
+			Chip->SetRelativeScale3D(FVector(.012, .028, .035) * Rand.FRandRange(.55f, 1.3f));
+			Chip->SetMaterial(0, GlassMaterial);
+			Chip->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Chip->SetCastShadow(false);
+			Chip->RegisterComponent();
+			Shards.Add(Chip);
+		}
+	}
+	else
+		AddVolume(GetActorLocation(), FVector(98), FlashMaterial);
+	Light = NewObject<UPointLightComponent>(this);
+	Light->SetupAttachment(RootComponent);
+	if (Fire && !State.Ground.IsEmpty())
+		Light->SetRelativeLocation(FVector(State.Ground[0].Center) - GetActorLocation() + FVector::UpVector * 48);
+	Light->SetLightColor(Fire ? FLinearColor(1, .25f, .04f) : FLinearColor(1, .94f, .83f));
+	Light->SetCastShadows(false);
+	Light->SetAttenuationRadius(Fire ? 390.f : 920.f);
+	Light->SetIntensity(Fire ? 2600.f : 120000.f);
+	Light->RegisterComponent();
+}
+void AThrowableField::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	const auto *GS = GetWorld()->GetGameState();
+	const float Age =
+	    FMath::Max(0., (GS ? GS->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds()) - State.Start);
+
+	if (Light)
+	{
+		const float Value = State.Effect == EThrowableEffect::Flash
+		                        ? 120000.f * FMath::Exp(-Age * 24.f)
+		                        : (2300.f + 260.f * FMath::Sin(Age * 14) + 130.f * FMath::Sin(Age * 27)) *
+		                              FMath::Clamp(State.Duration - Age, 0.f, 1.f);
+		Light->SetIntensity(Value);
+	}
+	for (int32 I = 0; I < Shards.Num(); ++I)
+	{
+		auto *Chip = Shards[I].Get();
+		if (Age > .6f)
+		{
+			Chip->DestroyComponent();
+			continue;
+		}
+		const float A = I * 2.4f;
+		Chip->SetRelativeLocation(FVector(FMath::Cos(A) * 130 * Age, FMath::Sin(A) * 130 * Age,
+		                                  FMath::Max(0.f, Age * (180 + I * 8) - 490 * Age * Age)));
+		Chip->SetRelativeRotation(FRotator(Age * 415, I * 37 + Age * 270, Age * 152));
+	}
+	if (Age > .6f)
+		Shards.Reset();
+}

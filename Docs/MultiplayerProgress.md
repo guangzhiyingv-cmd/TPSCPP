@@ -6,7 +6,7 @@
 
 | 调整什么 | 位置 |
 | --- | --- |
-| 角色、专属技能、主副武器与投掷物池 | 在 [DefaultGame.ini](../Config/DefaultGame.ini) 的 `/Script/TPSCPP.RoomRules` 段配置。角色条目指定 Pawn 类和两个 GAS 技能，装备池由角色共享。Iris 当前只有角色与持枪预览，两个专属技能待配置。投掷物可选一枚手雷或空槽。 |
+| 角色、专属技能、主副武器与投掷物池 | 在 [DefaultGame.ini](../Config/DefaultGame.ini) 的 `/Script/TPSCPP.RoomRules` 段配置。角色条目指定 Pawn 类和两个 GAS 技能，装备池由角色共享。Iris 当前只有角色与持枪预览，两个专属技能待配置。投掷物可从四种中选一枚，也可以留空。[双端验收](Combat/ThrowableEffectsProgress.md) |
 | 人数、倒计时、重生与胜负 | [房间参数](../Source/TPSCPP/Flow/RoomRules.h)可在同一配置段覆盖。复活时由服务器发放所选武器，结算保存全员名次并清除下一局的就绪状态。 |
 | 搜索、邀请、私人房准入 | [会话入口](../Source/TPSCPP/Flow/RoomDirectory.cpp)筛选公开池或按完整房间号查找，私人房另在服务器连接入口核验房间号。Steam 好友邀请从房间成员面板打开。 |
 | 回归 | UE Automation 中运行 `TPSCPP.PIE.RoomRound.Private` 和 `TPSCPP.PIE.RoomRound.Public`，分别建立同进程双人和三人监听 PIE。[测试源码](../Source/TPSCPP/Tests/RoomFlowTest.cpp) |

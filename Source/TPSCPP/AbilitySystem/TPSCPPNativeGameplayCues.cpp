@@ -7,6 +7,7 @@
 #include "AbilitySystem/GameplayCues/TPSCPPCueNotify_Blood.h"
 #include "AbilitySystem/GameplayCues/TPSCPPCueNotify_Impact.h"
 #include "AbilitySystem/TPSCPPGameplayTags.h"
+#include "Weapon/ThrowableFieldCue.h"
 #include "GameplayCueSet.h"
 
 namespace
@@ -25,6 +26,7 @@ void TPSCPPNativeGameplayCues::AddToCueSet(UGameplayCueSet& CueSet)
 		{ TPSCPPGameplayTags::Cue_Character_Landing, UTPSCPPCueNotify_Landing::StaticClass() },
 		{ TPSCPPGameplayTags::Cue_Weapon_Recoil, UTPSCPPCueNotify_Recoil::StaticClass() },
 		{ TPSCPPGameplayTags::Cue_Weapon_Cycle, UTPSCPPCueNotify_WeaponCycle::StaticClass() },
+		{ TPSCPPGameplayTags::Cue_Throwable_Field, UThrowableFieldCue::StaticClass() },
 		{ TPSCPPGameplayTags::Cue_Hit_Blood, UTPSCPPCueNotify_Blood::StaticClass() },
 		{ TPSCPPGameplayTags::Cue_Weapon_Impact, UTPSCPPCueNotify_Impact::StaticClass() },
 	};

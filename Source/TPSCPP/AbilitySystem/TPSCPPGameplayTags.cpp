@@ -24,4 +24,5 @@ namespace TPSCPPGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(Cue_Weapon_Cycle, "Cue.Weapon.Cycle");
 	UE_DEFINE_GAMEPLAY_TAG(Cue_Weapon_Impact, "Cue.Weapon.Impact");
 	UE_DEFINE_GAMEPLAY_TAG(Cue_Hit_Blood, "Cue.Hit.Blood");
+	UE_DEFINE_GAMEPLAY_TAG(Cue_Throwable_Field, "Cue.Throwable.Field");
 }

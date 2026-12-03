@@ -1,4 +1,5 @@
 #include "HUD/PlayerHUD.h"
+#include "Flow/RoomRules.h"
 #include "Character/TPSCPPCharacter.h"
 #include "Weapon/AmmoPickup.h"
 #include "Weapon/HandGrenade.h"
@@ -36,10 +37,14 @@ void APlayerHUD::DrawHUD()
 			DrawSlot(1, TEXT("主武器"), Gun && Gun == Combat->GetPrimaryWeapon(), Combat->GetPrimaryWeapon() != nullptr);
 			DrawSlot(2, TEXT("副武器"), Gun && Gun == Combat->GetSecondaryWeapon(), Combat->GetSecondaryWeapon() != nullptr);
 			if (PS)
-				DrawSlot(3, FString::Printf(TEXT("手雷 ×%d"), PS->ThrowableRemaining), Grenade != nullptr, PS->ThrowableRemaining > 0);
+			{
+				const auto& Items = GetDefault<URoomRules>()->Throwables;
+				const FString Name = Items.IsValidIndex(PS->Loadout.Throwable) ? Items[PS->Loadout.Throwable].Label : TEXT("未装备");
+				DrawSlot(3, FString::Printf(TEXT("%s ×%d"), *Name, PS->ThrowableRemaining), Grenade != nullptr, PS->ThrowableRemaining > 0);
+			}
 			if (Grenade)
 			{
-				const FString Hint = Grenade->IsArmed() ? FString::Printf(TEXT("%.1f s"), Grenade->RemainingSeconds()) : TEXT("按住左键，松开投出");
+				const FString Hint = Grenade->HasFuse() ? FString::Printf(TEXT("%.1f s"), Grenade->RemainingSeconds()) : Grenade->IsArmed() ? TEXT("松开投出") : TEXT("按住左键，松开投出");
 				float Width, Height;
 				GetTextSize(Hint, Width, Height);
 				DrawLabel(Hint, FVector2D((Canvas->ClipX - Width) * .5f, Canvas->ClipY * .54f), FLinearColor::White);

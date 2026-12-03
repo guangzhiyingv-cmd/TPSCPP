@@ -52,4 +52,5 @@ namespace TPSCPPGameplayTags
 
 	/** Gameplay cue: blood played on a character that got hit. */
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Cue_Hit_Blood);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Cue_Throwable_Field);
 }

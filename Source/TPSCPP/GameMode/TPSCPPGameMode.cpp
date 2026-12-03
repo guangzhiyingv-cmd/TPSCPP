@@ -1,5 +1,8 @@
 #include "GameMode/TPSCPPGameMode.h"
 #include "Flow/RoomDirectory.h"
+#include "Weapon/ThrowableField.h"
+#include "Weapon/HandGrenade.h"
+#include "EngineUtils.h"
 #include "PlayerController/TPSCPPPlayerController.h"
 #include "Character/TPSCPPCharacter.h"
 #include "Kismet/GameplayStatics.h"
@@ -75,6 +78,8 @@ void ATPSCPPGameMode::HandleMatchHasEnded()
 	PostMatchStartTime = GetWorld()->GetTimeSeconds();
  if (IsRoom())
  {
+  for (TActorIterator<AThrowableField> It(GetWorld()); It; ++It) It->Destroy();
+  for (TActorIterator<AHandGrenade> It(GetWorld()); It; ++It) It->Destroy();
   GetGameState<ATPSCPPGameState>()->CaptureStandings();
   GetGameInstance()->GetSubsystem<URoomDirectory>()->PublishPhase(TEXT("Results"), 0);
  }

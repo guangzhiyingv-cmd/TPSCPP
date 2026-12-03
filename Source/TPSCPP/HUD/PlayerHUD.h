@@ -31,6 +31,16 @@ private:
 
 public:
 	virtual void DrawHUD() override;
+	void ReceiveFlash(double Start, float Strength, float Duration);
+	void PostRender() override;
+	float GetFlashIntensity() const;
+private:
+	double FlashStart = 0.;
+	float FlashStrength = 0.f;
+	float FlashDuration = 0.f;
+	UPROPERTY(Transient) TObjectPtr<class UTextureRenderTarget2D> RetinalImage;
+	TWeakObjectPtr<APawn> ExposedPawn;
+public:
 
 	FORCEINLINE void SetHUDPackage(const FHUDPackage& Package) { HUDPackage = Package; }
 

@@ -1,6 +1,8 @@
 # 角色与战斗进度
 
-[双武器与手雷](Combat/EquipmentSlots.md)已接入 1／2／3 和滚轮；手雷按下开始计时，松开投出。`TPSCPP.PIE.EquipmentSlots` 已在 GameLevel 验证主机和远端从肩瞄切手雷，两端恢复腰射相机臂长、偏移、FOV 和 300 cm/s 移速。[弹药与补给](Combat/Ammunition.md)记录备弹和拾取规则。
+[双武器与手雷](Combat/EquipmentSlots.md)支持 1／2／3 及滚轮。`TPSCPP.PIE.EquipmentSlots` 已验证两端从肩瞄切手雷后恢复腰射镜头和 300 cm/s 移速。[备弹与拾取](Combat/Ammunition.md)
+
+第三槽新增烟雾弹、闪光弹和燃烧瓶。[双端实拍与进度](Combat/ThrowableEffectsProgress.md)
 
 ## 接手续查
 

@@ -15,6 +15,7 @@ class ATPSCPPPlayerController : public APlayerController
 
 public:
 	ATPSCPPPlayerController();
+	UFUNCTION(Client, Reliable) void ClientFlashExposure(double Start, float Strength, float Duration);
  UFUNCTION(BlueprintCallable, Category="Room") void SubmitRoomReady(bool Ready,FRoomLoadout Selection);
  UFUNCTION(BlueprintCallable, Category="Room") void EditRoomLoadout(bool Editing,FRoomLoadout Selection);
  UFUNCTION(Server,Reliable) void ServerRoomReady(bool Ready, FRoomLoadout Selection);
