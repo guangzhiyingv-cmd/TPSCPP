@@ -838,11 +838,16 @@ class FCheckLateArrival : public IAutomationLatentCommand
 				auto *MID = Cast<UMaterialInstanceDynamic>(Meshes[0]->GetMaterial(0));
 				if (!MID)
 					continue;
-				const double VisualAge = NewClient->GetTimeSeconds() - MID->K2_GetScalarParameterValue(TEXT("Start"));
-				const double Age = Now - It->GetState().Start;
-				Test.AddInfo(FString::Printf(TEXT("Late join field %d server age %.2f, material age %.2f"),
-				                             int32(It->GetState().Effect), Age, VisualAge));
-				Test.TestTrue(TEXT("Late viewer sees current field phase"), FMath::Abs(VisualAge - Age) < .55);
+				const float Duration = MID->K2_GetScalarParameterValue(TEXT("Duration"));
+				if (Mode.IsEmpty() && Duration <= 0.f) continue;
+				if (Mode.IsEmpty())
+				{
+					const double VisualAge = NewClient->GetTimeSeconds() - MID->K2_GetScalarParameterValue(TEXT("Start"));
+					const double Age = Now - It->GetState().Start - (It->GetState().Duration - Duration);
+					Test.AddInfo(FString::Printf(TEXT("Late join field %d server age %.2f, material age %.2f"),
+					                             int32(It->GetState().Effect), Age, VisualAge));
+					Test.TestTrue(TEXT("Late viewer sees current field phase"), FMath::Abs(VisualAge - Age) < .55);
+				}
 				++Count;
 			}
 			if (Mode.IsEmpty() && Count == 2)

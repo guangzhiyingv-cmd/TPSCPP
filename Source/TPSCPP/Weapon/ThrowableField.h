@@ -4,6 +4,10 @@
 #include "Components/ActorComponent.h"
 #include "ThrowableField.generated.h"
 
+class AGameStateBase;
+class ATPSCPPGameState;
+class UMaterialInstanceDynamic;
+
 UENUM()
 enum class EThrowableEffect : uint8 { Smoke, Flash, Fire };
 
@@ -51,6 +55,7 @@ public:
 	void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 protected:
 	void BeginPlay() override;
+	void EndPlay(const EEndPlayReason::Type Reason) override;
 	void Tick(float DeltaSeconds) override;
 	UPROPERTY(EditDefaultsOnly, Category="Smoke") float SmokeSeconds = 14.f;
 	UPROPERTY(EditDefaultsOnly, Category="Smoke") FVector SmokeExtent = FVector(355,325,185);
@@ -71,6 +76,17 @@ private:
 	UFUNCTION() void OnRep_State();
 	void FindGroundPatches(FVector Origin);
 	void ExposePlayers();
+	void StartVisualClock();
+	void SetVisualGameState(AGameStateBase* NewGameState);
+	void ApplyVisualClockOffset(double Offset);
+	TWeakObjectPtr<ATPSCPPGameState> VisualGameState;
+	TOptional<double> VisualClockOffset;
+	struct FFieldVisualMaterial
+	{
+		TWeakObjectPtr<UMaterialInstanceDynamic> Material;
+		float Delay = 0.f;
+	};
+	TArray<FFieldVisualMaterial> VisualMaterials;
 	void AddVolume(FVector Center, FVector Extent, UMaterialInterface* Material, float Delay = 0.f, const FThrowableGroundPatch* Patch = nullptr);
 	UPROPERTY(Transient) TObjectPtr<class UPointLightComponent> Light;
 	UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMeshComponent>> Shards;

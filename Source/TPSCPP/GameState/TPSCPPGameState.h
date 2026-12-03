@@ -30,6 +30,10 @@ public:
  UPROPERTY(Replicated) bool bOpponentLeft = false;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
+	DECLARE_EVENT_OneParam(ATPSCPPGameState, FServerClockUpdated, double);
+	FServerClockUpdated ServerClockUpdated;
+	bool TryGetServerClockOffset(double& Offset) const;
+
 	/** Recalculates the player with the most kills from all player states. Server only. */
 	void UpdateTopKiller();
 
@@ -40,6 +44,9 @@ public:
 	/** Kill count of the current top killer. */
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Match")
 	int32 TopKills = 0;
+
+protected:
+	void OnRep_ReplicatedWorldTimeSecondsDouble() override;
 
 private:
 	UFUNCTION()

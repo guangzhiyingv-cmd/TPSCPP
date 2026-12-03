@@ -15,6 +15,22 @@ void ATPSCPPGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
  DOREPLIFETIME(ATPSCPPGameState, bOpponentLeft);
 }
 
+bool ATPSCPPGameState::TryGetServerClockOffset(double& Offset) const
+{
+	if (!HasAuthority() && NumServerWorldTimeSecondsDeltas == 0) return false;
+	Offset = ServerWorldTimeSecondsDelta;
+	return true;
+}
+
+void ATPSCPPGameState::OnRep_ReplicatedWorldTimeSecondsDouble()
+{
+	Super::OnRep_ReplicatedWorldTimeSecondsDouble();
+
+	double Offset;
+	if (TryGetServerClockOffset(Offset))
+		ServerClockUpdated.Broadcast(Offset);
+}
+
 void ATPSCPPGameState::UpdateTopKiller()
 {
 	if (!HasAuthority())

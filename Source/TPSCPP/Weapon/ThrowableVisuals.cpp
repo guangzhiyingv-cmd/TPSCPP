@@ -3,13 +3,73 @@
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
-#include "GameFramework/GameStateBase.h"
+#include "GameState/TPSCPPGameState.h"
 
 void UThrowableFieldCue::HandleGameplayCue(AActor *Target, EGameplayCueEvent::Type Type, const FGameplayCueParameters &)
 {
 	if (Type == EGameplayCueEvent::Executed)
 		if (auto *Field = Cast<AThrowableField>(Target))
 			Field->PlayFieldVisuals();
+}
+
+void AThrowableField::StartVisualClock()
+{
+	if (HasAuthority())
+	{
+		ApplyVisualClockOffset(0.);
+		return;
+	}
+
+	GetWorld()->GameStateSetEvent.AddUObject(this, &ThisClass::SetVisualGameState);
+	SetVisualGameState(GetWorld()->GetGameState());
+}
+
+void AThrowableField::SetVisualGameState(AGameStateBase* NewGameState)
+{
+	auto* NewClock = Cast<ATPSCPPGameState>(NewGameState);
+	if (NewClock && NewClock == VisualGameState.Get()) return;
+	if (auto* Previous = VisualGameState.Get())
+		Previous->ServerClockUpdated.RemoveAll(this);
+
+	// A replacement GameState has its own time origin and samples.
+	VisualGameState = NewClock;
+	VisualClockOffset.Reset();
+	for (const auto& Entry : VisualMaterials)
+		if (auto* Material = Entry.Material.Get())
+			Material->SetScalarParameterValue(TEXT("Duration"), 0.f);
+	if (Light) Light->SetIntensity(0.f);
+	for (UStaticMeshComponent* Chip : Shards) Chip->SetVisibility(false);
+
+	if (!NewClock) return;
+	NewClock->ServerClockUpdated.AddUObject(this, &ThisClass::ApplyVisualClockOffset);
+	double Offset;
+	if (NewClock->TryGetServerClockOffset(Offset))
+		ApplyVisualClockOffset(Offset);
+}
+
+void AThrowableField::ApplyVisualClockOffset(double Offset)
+{
+	const bool bFirstSample = !VisualClockOffset.IsSet();
+	if (!bFirstSample && FMath::Abs(*VisualClockOffset - Offset) < .02) return;
+
+	VisualClockOffset = Offset;
+	for (const auto& Entry : VisualMaterials)
+	{
+		auto* Material = Entry.Material.Get();
+		if (!Material) continue;
+		const float Delay = Entry.Delay;
+		Material->SetScalarParameterValue(TEXT("Start"), State.Start - Offset + Delay);
+		if (bFirstSample)
+			Material->SetScalarParameterValue(TEXT("Duration"), State.Duration - Delay);
+	}
+}
+
+void AThrowableField::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (GetWorld()) GetWorld()->GameStateSetEvent.RemoveAll(this);
+	if (auto* StateClock = VisualGameState.Get())
+		StateClock->ServerClockUpdated.RemoveAll(this);
+	Super::EndPlay(Reason);
 }
 
 void AThrowableField::AddVolume(FVector Center, FVector Extent, UMaterialInterface *Material, float Delay,
@@ -31,10 +91,8 @@ void AThrowableField::AddVolume(FVector Center, FVector Extent, UMaterialInterfa
 	Mesh->SetCastShadow(false);
 	Mesh->SetStaticMesh(VolumeMesh);
 	auto *MID = UMaterialInstanceDynamic::Create(Material, Mesh);
-	const auto *GS = GetWorld()->GetGameState();
-	const double Age = (GS ? GS->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds()) - State.Start;
-	MID->SetScalarParameterValue(TEXT("Start"), GetWorld()->GetTimeSeconds() - Age + Delay);
-	MID->SetScalarParameterValue(TEXT("Duration"), State.Duration - Delay);
+	MID->SetScalarParameterValue(TEXT("Duration"), 0.f);
+	VisualMaterials.Add({MID, Delay});
 	MID->SetVectorParameterValue(TEXT("Extent"), FLinearColor(Extent.X, Extent.Y, Extent.Z, 1));
 	if (Patch)
 	{
@@ -55,6 +113,7 @@ void AThrowableField::PlayFieldVisuals()
 	if (State.Effect == EThrowableEffect::Smoke)
 	{
 		AddVolume(GetActorLocation() + FVector::UpVector * (SmokeExtent.Z * .82), SmokeExtent, SmokeMaterial);
+		StartVisualClock();
 		SetActorTickEnabled(false);
 		return;
 	}
@@ -78,6 +137,7 @@ void AThrowableField::PlayFieldVisuals()
 			Chip->SetMaterial(0, GlassMaterial);
 			Chip->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Chip->SetCastShadow(false);
+			Chip->SetVisibility(false);
 			Chip->RegisterComponent();
 			Shards.Add(Chip);
 		}
@@ -91,15 +151,15 @@ void AThrowableField::PlayFieldVisuals()
 	Light->SetLightColor(Fire ? FLinearColor(1, .25f, .04f) : FLinearColor(1, .94f, .83f));
 	Light->SetCastShadows(false);
 	Light->SetAttenuationRadius(Fire ? 390.f : 920.f);
-	Light->SetIntensity(Fire ? 2600.f : 120000.f);
+	Light->SetIntensity(0.f);
 	Light->RegisterComponent();
+	StartVisualClock();
 }
 void AThrowableField::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	const auto *GS = GetWorld()->GetGameState();
-	const float Age =
-	    FMath::Max(0., (GS ? GS->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds()) - State.Start);
+	if (!VisualClockOffset.IsSet()) return;
+	const float Age = FMath::Max(0., GetWorld()->GetTimeSeconds() + *VisualClockOffset - State.Start);
 
 	if (Light)
 	{
@@ -117,6 +177,7 @@ void AThrowableField::Tick(float DeltaSeconds)
 			Chip->DestroyComponent();
 			continue;
 		}
+		if (!Chip->IsVisible()) Chip->SetVisibility(true);
 		const float A = I * 2.4f;
 		Chip->SetRelativeLocation(FVector(FMath::Cos(A) * 130 * Age, FMath::Sin(A) * 130 * Age,
 		                                  FMath::Max(0.f, Age * (180 + I * 8) - 490 * Age * Age)));
